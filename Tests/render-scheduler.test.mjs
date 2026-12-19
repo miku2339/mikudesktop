@@ -463,6 +463,7 @@ test('the desktop budget releases an active interaction before suspending it', (
   activityFatigue.observe('dance', 0, 8);
   const context = vm.createContext({
     renderScheduler: scheduler,
+    contextRecovery: { check() {} },
     activityFatigue,
     performance: { now: clock.now },
     state,

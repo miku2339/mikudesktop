@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import * as THREE from '../Wallpaper/companion/vendor/three.module.js';
 import { Parser } from '../Wallpaper/companion/vendor/libs/mmdparser.module.js';
-import { createProps } from '../Wallpaper/companion/props.js';
+import { createProps, loadPropModels } from '../Wallpaper/companion/props.js';
 
 const modelPath = new URL('../Wallpaper/assets/companion-model/tda/miku.pmx', import.meta.url);
 const companionSource = fs.readFileSync(new URL('../Wallpaper/companion/companion.js', import.meta.url), 'utf8');
@@ -247,6 +247,73 @@ test('umbrella length clears the visible witch hat without disconnecting its can
     'Miku head remains within the effective canopy projection'
   );
   assert.ok(localHatTop.y < length - localDrop - 0.1, 'the actual witch-hat tip clears the vinyl panel');
+});
+
+test('the party hat rests on the Animasa crown without changing Tda placement', { skip: !process.env.MIKU_ANIMASA_TEST_MODEL_PATH }, () => {
+  const rig = loadRig(process.env.MIKU_ANIMASA_TEST_MODEL_PATH);
+  const placements = objectLiteral('HAT_PLACEMENT');
+  const props = createProps(THREE);
+  rig.wardrobe = { hat: 'party' };
+  rig.model.geometry = { userData: { MMD: rig.parsed.metadata } };
+  const update = Function(
+    'state', 'props', 'sleepState', 'propState', 'HAT_PLACEMENT',
+    `${sourceFor('updateHat')}; return updateHat;`
+  )(rig, props, {}, { swing: {} }, placements);
+  update();
+  const head = rig.parsed.bones.find(bone => bone.name === '頭').position;
+  const { x, y, z } = props.hats.party.position;
+  const crown = Math.max(...rig.parsed.vertices
+    .filter(({ position }) => Math.hypot(position[0] - head[0] - x, position[2] - head[2] - z) < 0.2)
+    .map(({ position }) => position[1] - head[1]));
+  assert.ok(Math.abs(y - crown) < 0.1, `base ${y}, crown ${crown}`);
+  props.wearHat(null);
+  rig.model.geometry.userData.MMD = { format: 'pmx' };
+  update();
+  assert.deepEqual(props.hats.party.position.toArray(), placements.party.position);
+});
+
+test('the fitted canopy follows the GLB crown and moving decorations without lifting to brim-box corners', async () => {
+  const assets = await loadPropModels(THREE, url => {
+    const bytes = fs.readFileSync(url);
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  });
+  const rig = posedUmbrellaRig();
+  const props = createProps(THREE, assets);
+  const constants = objectLiteral('PROP_FIT');
+  const fit = Function(
+    'THREE', 'PROP_FIT', 'umbrellaFitVectors', 'hatLocalClearancePoints',
+    ['wornHatClearancePoints', 'umbrellaCanopyLength', 'wornHatCanopyLength'].map(sourceFor).join('\n')
+      + '\nreturn wornHatCanopyLength;'
+  )(THREE, constants, objectLiteral('umbrellaFitVectors', { THREE }), new WeakMap());
+  const fist = fistFrame(rig);
+  const root = fist.center.clone().addScaledVector(fist.axis, -constants.umbrellaGrip);
+  const head = rig.bones.get('頭');
+  const metadata = props.hand.umbrella.userData;
+  const exact = canopyFit();
+  const vertex = new THREE.Vector3();
+  for (const [name, placement] of Object.entries(objectLiteral('HAT_PLACEMENT'))) {
+    const hat = assets[name];
+    assert.ok(hat, name);
+    props.wearHat(name, head, placement);
+    for (const roll of [0, -0.2, 0.2]) {
+      head.rotation.set(roll * 0.8, -roll * 0.7, roll);
+      props.ornament.rotation.z = -roll;
+      const fitted = fit(root, fist.axis, hat, metadata);
+      let required = constants.umbrellaLength;
+      hat.traverse(child => {
+        if (!child.isMesh) return;
+        const positions = child.geometry.getAttribute('position');
+        for (let i = 0; i < positions.count; i += 1) {
+          vertex.fromBufferAttribute(positions, i).applyMatrix4(child.matrixWorld);
+          required = Math.max(required, exact(root, fist.axis, vertex, metadata));
+        }
+      });
+      assert.ok(Math.abs(fitted - required) < 0.08, `${name} roll ${roll}: fitted ${fitted}, required ${required}`);
+      assert.ok(root.y + fitted * fist.axis.y < 24.5, `${name} keeps the apex in frame`);
+    }
+    hat.visible = false;
+    assert.equal(fit(root, fist.axis, hat, metadata), constants.umbrellaLength);
+  }
 });
 
 test('tilted Santa hat stays below the canopy support envelope', () => {

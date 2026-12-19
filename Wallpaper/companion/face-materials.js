@@ -49,3 +49,57 @@ export function applyFaceMaterials(model) {
     material.needsUpdate = true;
   }
 }
+
+// PMD mouth morphs address the base morph, which in turn references mesh vertices.
+function pmdLipCorners(data) {
+  const base = data.morphs.find(morph => morph.type === 0);
+  const corners = new Set();
+  if (!base) return corners;
+  for (const morph of data.morphs) {
+    if (morph.type !== 3) continue;
+    for (const element of morph.elements) {
+      const index = base.elements[element.index]?.index;
+      if (data.vertices[index]?.edgeFlag === 1) corners.add(index);
+    }
+  }
+  return corners;
+}
+
+// Both Tda rigs move the lip corners in these two morphs. Their vertex numbers differ.
+function tdaLipCorners(data) {
+  const indices = name => data.morphs.find(morph => morph.type === 1 && morph.name === name)
+    ?.elements.map(element => element.index) ?? [];
+  const raised = new Set(indices('口角上げ'));
+  return new Set(indices('口角下げ').filter(index => raised.has(index)));
+}
+
+// Thick back-face outlines can flip tiny triangles at the corners of a closed mouth.
+// Append an unlined group so material morph indices and the rest of the face stay intact.
+export function applyMouthEdges(data) {
+  const pmd = data.metadata.format === 'pmd';
+  const corners = pmd ? pmdLipCorners(data) : tdaLipCorners(data);
+  if (!corners.size) return;
+  const isCorner = index => corners.has(index);
+  const faces = [];
+  const extraFaces = [];
+  const extraMaterials = [];
+  let start = 0;
+  for (const material of data.materials) {
+    const outlined = pmd ? material.edgeFlag === 1 : material.name === 'face00' && (material.flag & 0x10);
+    const end = start + material.faceCount;
+    const previousCount = extraFaces.length;
+    for (; start < end; start++) {
+      const face = data.faces[start];
+      if (outlined && (pmd ? face.indices.some(isCorner) : face.indices.every(isCorner))) extraFaces.push(face);
+      else faces.push(face);
+    }
+    const faceCount = extraFaces.length - previousCount;
+    if (!faceCount) continue;
+    material.faceCount -= faceCount;
+    const noEdge = pmd ? { edgeFlag: 0 } : { flag: material.flag & ~0x10, edgeSize: 0 };
+    extraMaterials.push({ ...material, ...noEdge, faceCount });
+  }
+  data.faces = faces.concat(extraFaces);
+  data.materials.push(...extraMaterials);
+  data.metadata.materialCount = data.materials.length;
+}

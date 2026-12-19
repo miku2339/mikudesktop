@@ -3,6 +3,7 @@ import { webcrypto } from 'node:crypto';
 import fs from 'node:fs';
 import test from 'node:test';
 
+import { applyMouthEdges } from '../Wallpaper/companion/face-materials.js';
 import { Parser } from '../Wallpaper/companion/vendor/libs/mmdparser.module.js';
 
 const source = fs.readFileSync(new URL('../Wallpaper/companion/model-loader.js', import.meta.url), 'utf8')
@@ -19,6 +20,7 @@ function loadSelection(character, bytes, options = {}) {
   }
   const bindings = {
     THREE: { LoadingManager },
+    applyMouthEdges,
     MMDLoader,
     MMDParser: { Parser },
     globalThis: { crypto: webcrypto },
@@ -52,6 +54,9 @@ test('only the exact author-original PMX shares the built-in V4X profile when im
   assert.equal(other.data.metadata.modelName, builtIn.data.metadata.modelName);
   assert.equal(other.userData.isTdaV4X, undefined);
   assert.equal(other.faceStyle, undefined);
+  assert.equal(other.data.materials.length + 1, builtIn.data.materials.length);
+  assert.equal(builtIn.data.materials.at(-1).name, 'face00');
+  assert.equal(builtIn.data.materials.at(-1).flag & 0x10, 0);
   assert.notDeepEqual(other.data.materials, builtIn.data.materials);
 });
 

@@ -5,6 +5,33 @@ extension Notification.Name {
     static let mikuCharacterModelChanged = Notification.Name("mikuCharacterModelChanged")
 }
 
+enum WardrobeSlot: String, CaseIterable {
+    case hat, hand
+
+    var choices: [String] {
+        switch self {
+        case .hat: return ["auto", "none", "santa", "beanie", "party", "witch"]
+        case .hand: return ["auto", "none", "umbrella", "closedUmbrella", "drink", "leek", "fan", "glowsticks"]
+        }
+    }
+
+    private var key: String { "wardrobe.\(rawValue)" }
+
+    func selection(in defaults: UserDefaults = .standard) -> String {
+        guard let value = defaults.string(forKey: key), choices.contains(value) else { return "auto" }
+        return value
+    }
+
+    func select(_ value: String, in defaults: UserDefaults = .standard) {
+        guard choices.contains(value) else { return }
+        defaults.set(value, forKey: key)
+    }
+
+    static func payload(in defaults: UserDefaults = .standard) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: allCases.map { ($0.rawValue, $0.selection(in: defaults)) })
+    }
+}
+
 enum CharacterModelStore {
     enum Model: String, CaseIterable {
         case v4x = "tda-v4x"

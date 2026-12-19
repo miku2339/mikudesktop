@@ -149,6 +149,7 @@ export function createAmbient(canvas) {
   const context = canvas.getContext('2d');
   let width = 1;
   let height = 1;
+  let pixelRatio = 1;
   let cover = { scale: 1, x: 0, y: 0, width: IMAGE_WIDTH, height: IMAGE_HEIGHT };
   let enabled = true;
   let lastNow = null;
@@ -163,11 +164,16 @@ export function createAmbient(canvas) {
   function resize() {
     width = Math.max(1, window.innerWidth);
     height = Math.max(1, window.innerHeight);
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
     useImage([IMAGE_WIDTH, IMAGE_HEIGHT]);
+  }
+
+  function clearFrame() {
+    // A restored canvas context can lose its transform while keeping its backing size.
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    context.clearRect(0, 0, width, height);
   }
 
   /** Point the coordinate helpers at a scene image (scenes may differ in size). */
@@ -863,7 +869,7 @@ export function createAmbient(canvas) {
   function update(now, env) {
     const delta = lastNow === null ? 0 : Math.min(0.1, (now - lastNow) / 1000);
     lastNow = now;
-    context.clearRect(0, 0, width, height);
+    clearFrame();
     if (!enabled) {
       activeLevel = 0;
       return;
@@ -924,7 +930,7 @@ export function createAmbient(canvas) {
     },
     setEnabled(value) {
       enabled = Boolean(value);
-      if (!enabled) context.clearRect(0, 0, width, height);
+      if (!enabled) clearFrame();
     },
     get enabled() {
       return enabled;

@@ -69,6 +69,8 @@ assets="$staging_app/Contents/Resources/Wallpaper/assets"
 mkdir -p "$assets"
 cp "$wallpaper_source/assets/miku.png" "$assets/"
 ditto --norsrc "$wallpaper_source/assets/scenes" "$assets/scenes"
+mkdir -p "$assets/props"
+cp "$wallpaper_source/assets/props/"{handheld,hats,umbrellas}.glb "$assets/props/"
 if [[ "$public_build" == true ]]; then
   unexpected="$(find "$staging_app" \( -type l -o -iname '*.pmd' -o -iname '*.pmx' -o -iname 'eyeM2.bmp' -o -iname 'tts-connection.json' -o -iname 'voice-training' \) -print -quit)"
   if [[ -n "$unexpected" ]]; then

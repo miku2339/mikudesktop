@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MMDLoader } from './vendor/loaders/MMDLoader.js';
 import { MMDParser } from './vendor/libs/mmdparser.module.js';
-import { applyFaceMaterials } from './face-materials.js';
+import { applyFaceMaterials, applyMouthEdges } from './face-materials.js';
 import { applyFaceStyle } from './face-style.js';
 
 const TDA_MODEL_URL = '../assets/companion-model/tda/miku.pmx';
@@ -70,6 +70,7 @@ async function loadModel(url, buffer) {
   else if (url === TDA_V4X_MODEL_URL) data.textures = data.textures.map(path => path.replaceAll('\\', '/'));
   const isV4X = url === TDA_V4X_MODEL_URL || (url === CUSTOM_MODEL_URL && await isOriginalV4X(buffer));
   if (isV4X) applyV4XMaterials(data);
+  if (isV4X || url === TDA_MODEL_URL || url === DEFAULT_MODEL_URL) applyMouthEdges(data);
 
   const manager = new THREE.LoadingManager();
   const texturesReady = new Promise((resolve, reject) => {

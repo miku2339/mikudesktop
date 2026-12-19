@@ -27,6 +27,16 @@ struct LocalizationTests {
         expect(L10n.text("desktopEnergyStandard", language: .english) == "Standard", "英文標準耗電模式")
         expect(L10n.text("desktopEnergyLowPower", language: .japanese) == "省電力", "日文低耗電模式")
         expect(L10n.text("desktopEnergyMode", language: .korean) == "전력 모드", "韓文耗電模式標題")
+        let wardrobeKeys = ["hat", "hand", "none", "santa", "beanie", "party", "witch", "umbrella",
+                            "closedUmbrella", "drink", "leek", "fan", "glowsticks"].map { "wardrobe.\($0)" }
+        for key in ["wardrobe", "automatic"] + wardrobeKeys {
+            let english = L10n.text(key, language: .english)
+            for language in AppLanguage.allCases where language != .auto {
+                let title = L10n.text(key, language: language)
+                expect(!title.isEmpty && title != key && (language == .english || title != english),
+                       "道具衣櫃選單翻譯：\(key) / \(language.rawValue)")
+            }
+        }
 
         let source = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8)
         let keyPattern = try NSRegularExpression(pattern: #"(?m)^\s*"([^"]+)":\s*\["#)

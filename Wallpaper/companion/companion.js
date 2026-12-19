@@ -13,13 +13,14 @@ import { createRelationship, RELATIONSHIP_TOUCH_KINDS } from './relationship.js'
 import { shouldFallBack, streamTalk, talkFrame, textTalk, voiceTalk } from './talking.js';
 import { checkLoop, shouldReportError } from './loop-health.js';
 import { createRenderScheduler } from './render-scheduler.js';
+import { claimContextReload, createContextRecovery } from './context-recovery.js';
 import { canUseRoomBed, DEFAULT_ROOM_LAYOUT, loadRoomLayout, roomViewportGeometry } from './room-layout.js';
 import { createSleepCycle, isAsleep, normalizeOverride, scheduledAsleep } from './sleep.js';
 import { createSleepPoser, stirEnvelope } from './sleep-pose.js';
 import { createSecondaryMotion } from './secondary-motion.js';
 import { createNativeBridge } from './bridge.js';
 import { OutlineEffect } from './vendor/effects/OutlineEffect.js';
-import { chooseHandProp, createProps, hatFor, isTeaTime } from './props.js';
+import { chooseHandProp, createProps, hatFor, isTeaTime, loadPropModels, normalizeWardrobe, wardrobeHand } from './props.js';
 
 const canvas = document.querySelector('#webglCanvas');
 const sceneRoot = document.querySelector('#sceneRoot');
@@ -186,6 +187,7 @@ const state = {
   model: null,
   modelURL: null,
   modelName: null,
+  wardrobe: normalizeWardrobe(window.mikuDesktopWardrobe),
   bones: new Map(),
   skirtRootCount: 0,
   skirtAngles: [],
@@ -971,6 +973,7 @@ function heldAnchorAt(routineAnchor, elapsed) {
 }
 
 let renderer;
+let contextRestoreExtension;
 let scene;
 let camera;
 let hemisphereLight;
@@ -1056,6 +1059,8 @@ function setupRenderer() {
     antialias: true,
     powerPreference: 'low-power'
   });
+  // Extensions cannot be obtained after a GPU loss; retain its restoration handle now.
+  contextRestoreExtension = renderer.getContext().getExtension('WEBGL_lose_context');
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.setClearColor(0x000000, 0);
@@ -2455,9 +2460,9 @@ function updateModel(elapsed) {
 
   // An umbrella, a drink, a leek…: only while her arms are free.
   const armsFree = !reaction && !state.pointer && !carrying && ARMS_FREE.has(behaviorName) && !reducedMotion.matches;
-  const activityProp = dailyResult.ownsProp ? dailyResult.prop : undefined;
-  const held = updateHeldProp(elapsed, armsFree || (reducedMotion.matches && !carrying), activityProp);
-  applyHoldPose(held, propState.hold.x, elapsed);
+  const activityProp = wardrobeHand(state.wardrobe.hand, dailyResult);
+  const held = updateHeldProp(elapsed, armsFree || (reducedMotion.matches && !carrying && !state.pointer), activityProp);
+  applyHoldPose(held, propState.hold.x, reducedMotion.matches ? 0 : elapsed);
   updateHat();
   greetSpecialDay(elapsed);
 
@@ -2485,6 +2490,7 @@ const ARMS_FREE = new Set(['idle', 'walk', 'move', 'lookAround', 'hum']);
 const propState = {
   shown: null,
   hold: { x: 0, v: 0 },
+  swing: { x: 0, v: 0 },
   drinkUntil: 0,
   drinkDay: '',
   leekUntil: 0,
@@ -2517,10 +2523,10 @@ const HOLD_POSES = {
 };
 // Where each hat sits on the head bone: position, rotation and size (head-bone units).
 const HAT_PLACEMENT = {
-  santa: { position: [0.15, 2.4, -0.35], rotation: [-0.12, 0, -0.18], scale: 1 },
-  witch: { position: [0, 2.35, -0.3], rotation: [-0.1, 0, 0.1], scale: 1 },
-  party: { position: [0.6, 2.75, -0.2], rotation: [-0.08, 0, -0.32], scale: 1 },
-  beanie: { position: [0, 1.75, -0.25], rotation: [-0.12, 0, 0], scale: 1 }
+  santa: { position: [0.15, 2.4, -0.35], animasaY: 2.72, rotation: [-0.12, 0, -0.18], scale: 1 },
+  witch: { position: [0, 2.35, -0.3], animasaY: 2.92, rotation: [-0.1, 0, 0.1], scale: 1 },
+  party: { position: [0.6, 2.75, -0.2], animasaY: 3.3, rotation: [-0.08, 0, -0.32], scale: 1 },
+  beanie: { position: [0, 1.75, -0.25], animasaY: 2.21, rotation: [-0.12, 0, 0], scale: 1 }
 };
 
 function drinkSipAmount(elapsed) {
@@ -2612,8 +2618,6 @@ const propVectors = {
 };
 
 const umbrellaFitVectors = {
-  inverse: new THREE.Matrix4(),
-  relative: new THREE.Matrix4(),
   vertex: new THREE.Vector3(),
   head: new THREE.Vector3(),
   offset: new THREE.Vector3()
@@ -2716,30 +2720,35 @@ function orientAlong(object, direction, facing) {
 
 function wornHatClearancePoints(hat) {
   if (!hat?.visible) return null;
-  let points = hatLocalClearancePoints.get(hat);
-  if (!points) {
-    hat.updateWorldMatrix(true, true);
-    const v = umbrellaFitVectors;
-    const values = [];
-    v.inverse.copy(hat.matrixWorld).invert();
-    hat.traverse(child => {
-      const geometry = child.isMesh ? child.geometry : null;
-      if (!geometry) return;
-      if (!geometry.boundingBox) geometry.computeBoundingBox();
-      v.relative.multiplyMatrices(v.inverse, child.matrixWorld);
-      for (const x of [geometry.boundingBox.min.x, geometry.boundingBox.max.x]) {
-        for (const y of [geometry.boundingBox.min.y, geometry.boundingBox.max.y]) {
-          for (const z of [geometry.boundingBox.min.z, geometry.boundingBox.max.z]) {
-            v.vertex.set(x, y, z).applyMatrix4(v.relative);
-            values.push(v.vertex.x, v.vertex.y, v.vertex.z);
+  let parts = hatLocalClearancePoints.get(hat);
+  if (!parts) {
+    parts = [];
+    hat.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const positions = mesh.geometry.getAttribute('position');
+      if (!positions?.count) return;
+      // Sample the upper contour from several slopes. A brim's outer edge
+      // must not count as a point at the height of the crown.
+      const indices = new Set();
+      for (let dx = -3; dx <= 3; dx += 1) {
+        for (let dz = -3; dz <= 3; dz += 1) {
+          let best = -Infinity;
+          let top = 0;
+          for (let i = 0; i < positions.count; i += 1) {
+            const height = dx * positions.getX(i) + 3 * positions.getY(i) + dz * positions.getZ(i);
+            if (height > best) {
+              best = height;
+              top = i;
+            }
           }
+          indices.add(top);
         }
       }
+      parts.push({ mesh, positions, indices: [...indices] });
     });
-    points = new Float32Array(values);
-    hatLocalClearancePoints.set(hat, points);
+    hatLocalClearancePoints.set(hat, parts);
   }
-  return points;
+  return parts;
 }
 
 function umbrellaCanopyLength(rootPosition, axis, obstruction, metadata = {}) {
@@ -2757,26 +2766,18 @@ function umbrellaCanopyLength(rootPosition, axis, obstruction, metadata = {}) {
 }
 
 function wornHatCanopyLength(rootPosition, axis, hat, metadata = {}) {
-  const points = wornHatClearancePoints(hat);
-  if (!points?.length) return PROP_FIT.umbrellaLength;
-  hat.updateWorldMatrix(true, false);
-  const matrix = hat.matrixWorld.elements;
-  const depth = metadata.canopyDepth ?? PROP_FIT.umbrellaCanopyDepth;
-  const radius = metadata.canopyRadius ?? PROP_FIT.umbrellaCanopyRadius;
+  const parts = wornHatClearancePoints(hat);
   let length = PROP_FIT.umbrellaLength;
-  for (let index = 0; index < points.length; index += 3) {
-    const x = points[index];
-    const y = points[index + 1];
-    const z = points[index + 2];
-    const dx = matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12] - rootPosition.x;
-    const dy = matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13] - rootPosition.y;
-    const dz = matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14] - rootPosition.z;
-    const along = dx * axis.x + dy * axis.y + dz * axis.z;
-    const radial = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along));
-    const canopyDrop = depth * Math.pow(THREE.MathUtils.clamp(radial / radius, 0, 1), 1.48);
-    length = Math.max(length, along + canopyDrop + PROP_FIT.umbrellaClearance);
+  if (!parts?.length) return length;
+  // The pompom and ribbons swing independently of the hat.
+  hat.updateWorldMatrix(true, true);
+  for (const { mesh, positions, indices } of parts) {
+    for (const index of indices) {
+      const point = umbrellaFitVectors.vertex.fromBufferAttribute(positions, index).applyMatrix4(mesh.matrixWorld);
+      length = Math.max(length, umbrellaCanopyLength(rootPosition, axis, point, metadata));
+    }
   }
-  return THREE.MathUtils.clamp(length, PROP_FIT.umbrellaLength, PROP_FIT.umbrellaMaxLength);
+  return length;
 }
 
 /** After the pose is final: put the held prop in her hand. */
@@ -2912,14 +2913,20 @@ function updateHeldProp(elapsed, armsFree, requestedProp = undefined) {
       now: elapsed
     });
   if (!activityOwnsProp && !wanted && calm && state.music?.playing && elapsed < propState.listenUntil) wanted = 'listen';
-  if (reducedMotion.matches) wanted = wanted === 'umbrella' || wanted === 'closedUmbrella' ? wanted : null;
+  if (reducedMotion.matches) {
+    if (state.wardrobe.hand === 'auto' && wanted !== 'umbrella' && wanted !== 'closedUmbrella') wanted = null;
+    propState.shown = wanted;
+    propState.hold.x = wanted ? 1 : 0;
+    propState.hold.v = 0;
+    return wanted;
+  }
   // Swap through empty hands: put one thing away before picking up the next.
   if (wanted !== propState.shown) {
     springTo(propState.hold, 0, 2.4, 1);
     if (propState.hold.x < 0.04) {
       propState.shown = wanted;
       propState.hold.x = propState.hold.v = 0;
-      if (wanted === 'umbrella' && elapsed - (propState.rainSaid ?? -Infinity) > 900) {
+      if (!activityOwnsProp && wanted === 'umbrella' && elapsed - (propState.rainSaid ?? -Infinity) > 900) {
         propState.rainSaid = elapsed;
         sayProp('rain', 'calm');
       }
@@ -2931,10 +2938,26 @@ function updateHeldProp(elapsed, armsFree, requestedProp = undefined) {
 function updateHat() {
   if (!props) return;
   const head = state.bones.get('頭');
-  const hat = sleepState.lying || sleepState.phase === 'dimming' || sleepState.phase === 'brightening'
-    ? null
-    : hatFor(state.specialDays?.today ?? []);
-  if (hat !== props.wornHat) props.wearHat(hat, head, hat ? HAT_PLACEMENT[hat] : null);
+  const selected = state.wardrobe.hat;
+  const hidden = !head || selected === 'none' || sleepState.lying
+    || sleepState.phase === 'dimming' || sleepState.phase === 'brightening';
+  const hat = hidden ? null : selected === 'auto' ? hatFor(state.specialDays?.today ?? []) : selected;
+  const swing = propState.swing;
+  if (hat !== props.wornHat) {
+    const placement = hat ? HAT_PLACEMENT[hat] : null;
+    props.wearHat(hat, head, placement);
+    if (hat && state.model?.geometry.userData.MMD?.format === 'pmd') {
+      props.hats[hat].position.y = placement.animasaY;
+    }
+    swing.x = swing.v = 0;
+  }
+  if (!props.ornament) return;
+  // Only the tassel or pompom trails the head. The brim stays locked to the bone.
+  const tilt = head.rotation.z + (state.model.rotation.z || 0);
+  const target = THREE.MathUtils.clamp(-springs.anchor.v * 0.8 - tilt * 0.7, -0.18, 0.18);
+  if (reducedMotion.matches) swing.x = swing.v = 0;
+  else springTo(swing, target, 2.5, 0.48);
+  props.ornament.rotation.z = THREE.MathUtils.clamp(swing.x, -0.2, 0.2) - (hat === 'witch' ? 0.1 : 0);
 }
 
 const PROP_PHRASES = {
@@ -3892,7 +3915,13 @@ function applyLighting(weights, env) {
 async function loadModel() {
   try {
     const { loadCompanionModel } = await import('./model-loader.js');
-    const loaded = await loadCompanionModel();
+    const [loaded, assets] = await Promise.all([
+      loadCompanionModel(),
+      loadPropModels(THREE).catch(error => {
+        console.warn('Using built-in prop shapes', error);
+        return {};
+      })
+    ]);
     if (!loaded) return;
     const { model, url, name } = loaded;
     state.model = model;
@@ -3924,7 +3953,7 @@ async function loadModel() {
     });
     scene.add(state.model);
     grounding.attach(state.model);
-    props = createProps(THREE);
+    props = createProps(THREE, assets);
     scene.add(props.group);
 
     for (const bone of state.model.skeleton?.bones || []) {
@@ -3941,8 +3970,7 @@ async function loadModel() {
     secondaryMotion = createSecondaryMotion({ bones: state.bones });
     state.morphs = { ...(state.model.morphTargetDictionary || {}) };
     state.ready = true;
-    state.mode = 'webgl-mmd';
-    document.body.classList.add('webgl-ready');
+    state.mode = 'webgl-pending';
     renderState(performance.now());
   } catch (error) {
     state.error = error?.message || String(error);
@@ -3997,8 +4025,14 @@ function renderState(timestamp) {
       );
     }
     applySleepVisibility(background.periodWeights);
-    placeHandProps(elapsed);
+    placeHandProps(reducedMotion.matches ? 0 : elapsed);
     (outline || renderer).render(scene, camera);
+    // A restored context must draw successfully before hiding the portrait again.
+    if (state.mode !== 'webgl-mmd' && !renderer.getContext().isContextLost()) {
+      state.mode = 'webgl-mmd';
+      state.error = null;
+      document.body.classList.add('webgl-ready');
+    }
     updateCharacterBounds(timestamp);
   }
   state.renderedAt = timestamp;
@@ -4063,6 +4097,7 @@ function applyRenderBudget(budget) {
   if (document.hidden || state.contextLost) stopLoop();
   const previous = renderScheduler.status();
   const next = renderScheduler.setBudget(budget);
+  contextRecovery.check(performance.now(), !document.hidden && !next.paused);
   if (previous.paused !== next.paused) {
     state.lastModelElapsed = null;
     springDelta = 0;
@@ -4422,7 +4457,7 @@ function endHover() {
 }
 
 function hitTest(x, y) {
-  if (!showsCharacter || !state.interactive || !state.model) return false;
+  if (!showsCharacter || !state.interactive || !state.ready || state.mode !== 'webgl-mmd' || !state.model) return false;
   if (state.pointer) return true;
   const nx = Number(x);
   const ny = Number(y);
@@ -4433,15 +4468,47 @@ function hitTest(x, y) {
   return hit ? hit.zone : false;
 }
 
+const contextRecovery = createContextRecovery({
+  fallback() {
+    state.contextLost = true;
+    state.ready = false;
+    state.mode = 'fallback';
+    state.error = 'WebGL context lost';
+    document.body.classList.remove('webgl-ready');
+    finishPointer(null, { reset: true });
+    endHover();
+    state.bounds = null;
+    state.lastBoundsSent = -Infinity;
+    postNative({ type: 'bounds', rect: { x: 0, y: 0, width: 0, height: 0 } });
+    carry.reset();
+    stopLoop();
+  },
+  restore() { contextRestoreExtension?.restoreContext(); },
+  reload() { window.location.reload(); },
+  claimReload() {
+    try {
+      return claimContextReload(window.sessionStorage, `miku.contextReload:${window.location.pathname}${window.location.search}`);
+    } catch { return false; }
+  },
+  report(what) { postNative({ type: 'diag', what }); }
+});
+
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
-  state.contextLost = true;
-  finishPointer(null, { reset: true });
-  carry.reset();
-  stopLoop();
-  state.error = 'WebGL context lost';
+  contextRecovery.lose();
 }, false);
-canvas.addEventListener('webglcontextrestored', () => window.location.reload(), false);
+canvas.addEventListener('webglcontextrestored', () => {
+  // Three.js registers its listener during setupRenderer, after this listener.
+  queueMicrotask(() => {
+    if (renderer?.getContext().isContextLost() || !contextRecovery.restored()) return;
+    state.contextLost = false;
+    contextRestoreExtension = renderer.getContext().getExtension('WEBGL_lose_context');
+    state.ready = Boolean(state.model);
+    state.mode = 'webgl-pending';
+    renderState(performance.now());
+    startLoop();
+  });
+}, false);
 
 canvas.addEventListener('pointerdown', handlePointerDown);
 canvas.addEventListener('pointermove', handlePointerMove, { passive: true });
@@ -4470,12 +4537,15 @@ function status() {
   const requiredBones = Object.fromEntries(CONTROLLED_BONES.map(name => [name, state.bones.has(name)]));
   return {
     layer: layerMode,
-    ready: state.ready,
+    ready: state.ready && state.mode === 'webgl-mmd',
     mode: state.mode,
     error: state.error,
     renderer: showsCharacter ? 'Three.js r171 MMDLoader' : null,
     model: showsCharacter ? state.modelURL : null,
     modelName: showsCharacter ? state.modelName : null,
+    wardrobe: { ...state.wardrobe },
+    wornHat: props?.wornHat ?? null,
+    handProp: props && Object.values(props.hand).some(item => item.visible) ? propState.shown : null,
     fpsCap: FPS_CAP,
     renderBudget: renderScheduler.status(),
     dpr: Math.min(window.devicePixelRatio || 1, 1.5),
@@ -4548,6 +4618,11 @@ function applyReply(payload = {}, { render = true } = {}) {
 window.mikuCompanion = Object.freeze({
   setRenderBudget(budget = {}) {
     return applyRenderBudget(budget);
+  },
+  setWardrobe(value) {
+    state.wardrobe = normalizeWardrobe(value);
+    if (showsCharacter && state.ready) renderState(performance.now());
+    return status();
   },
   setPreview(hour = null, elapsedSeconds = null) {
     state.previewHour = hour === null ? null : normalizeHour(hour);
@@ -4758,6 +4833,8 @@ window.addEventListener('resize', () => {
 // and tell the app (it keeps a diagnostics log), so the cause can be tracked down.
 let facingAwayChecks = 0;
 window.setInterval(() => {
+  if (showsCharacter && renderer?.getContext().isContextLost()) contextRecovery.lose();
+  contextRecovery.check(performance.now(), !document.hidden && !renderScheduler.status().paused);
   if (!showsCharacter || !state.ready || document.hidden || state.contextLost || state.previewElapsed !== null) return;
   const loop = renderScheduler.status();
   if (loop.paused) return;
@@ -4811,6 +4888,7 @@ window.setInterval(() => {
 }, 2000);
 
 document.addEventListener('visibilitychange', () => {
+  contextRecovery.check(performance.now(), !document.hidden && !renderScheduler.status().paused);
   if (document.hidden) {
     endHover();
     finishPointer(null, { reset: true });

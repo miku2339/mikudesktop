@@ -5,6 +5,7 @@ struct CharacterModelTests {
     private static var checks = 0
 
     static func main() async throws {
+        try checkWardrobe()
         let files = FileManager.default
         let temporary = files.temporaryDirectory.appendingPathComponent("miku-model-tests-\(UUID().uuidString)")
         try files.createDirectory(at: temporary, withIntermediateDirectories: true)
@@ -216,7 +217,30 @@ struct CharacterModelTests {
             let (body, modelResponse) = try await URLSession.shared.data(from: pmdURL)
             try expect((modelResponse as? HTTPURLResponse)?.statusCode == 200 && body == Data(contentsOf: animasaFixture), "The loopback renderer receives the original PMD")
         }
+        try sentinel.write(to: page.appendingPathComponent("hat.glb"))
+        let propURL = URL(string: "/companion/hat.glb", relativeTo: url)!.absoluteURL
+        let (prop, propResponse) = try await URLSession.shared.data(from: propURL)
+        try expect(prop == sentinel && propResponse.mimeType == "model/gltf-binary", "Wardrobe assets use the binary glTF MIME type")
         print("CharacterModel: \(checks) checks passed")
+    }
+
+    private static func checkWardrobe() throws {
+        let suite = "miku-wardrobe-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try expect(WardrobeSlot.payload(in: defaults) == ["hat": "auto", "hand": "auto"], "New wardrobes use automatic props")
+        for hat in ["auto", "none", "santa", "beanie", "party", "witch"] {
+            WardrobeSlot.hat.select(hat, in: defaults)
+            for hand in ["auto", "none", "umbrella", "closedUmbrella", "drink", "leek", "fan", "glowsticks"] {
+                WardrobeSlot.hand.select(hand, in: defaults)
+                try expect(WardrobeSlot.payload(in: defaults) == ["hat": hat, "hand": hand], "Independent choices: \(hat), \(hand)")
+            }
+        }
+        WardrobeSlot.hat.select("leek", in: defaults)
+        let reloaded = UserDefaults(suiteName: suite)!
+        try expect(WardrobeSlot.payload(in: reloaded) == ["hat": "witch", "hand": "glowsticks"], "Selections persist and reject misplaced props")
+        defaults.set("unknown", forKey: "wardrobe.hand")
+        try expect(WardrobeSlot.payload(in: defaults) == ["hat": "witch", "hand": "auto"], "Invalid preferences reset only their own slot")
     }
 
     private static func fixturePMX(textures: [String]) -> Data {

@@ -4,7 +4,7 @@ Project-owned source code is licensed separately under the [PolyForm Noncommerci
 
 ## three.js and MMD runtime
 
-Vendored from [three.js r171](https://github.com/mrdoob/three.js/tree/r171), including its MMD loader, shader, parser, TGA loader and OutlineEffect. See `Wallpaper/companion/vendor/THREE-LICENSE.txt` and the individual file headers for attribution and license terms.
+Vendored from [three.js r171](https://github.com/mrdoob/three.js/tree/r171), including its MMD loader, shader, parser, TGA loader, GLTFLoader, BufferGeometryUtils and OutlineEffect. See `Wallpaper/companion/vendor/THREE-LICENSE.txt` and the individual file headers for attribution and license terms.
 
 ## Hatsune Miku model
 

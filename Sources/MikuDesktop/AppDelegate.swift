@@ -273,6 +273,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         scene.submenu = sceneMenu
         menu.addItem(scene)
 
+        let wardrobe = NSMenuItem(title: L10n.text("wardrobe"), action: nil, keyEquivalent: "")
+        wardrobe.submenu = wardrobeMenu()
+        menu.addItem(wardrobe)
+
         if UserDefaults.standard.object(forKey: WallpaperWindowController.pinnedAnchorKey) != nil {
             let roam = NSMenuItem(title: L10n.text("resetPositionMenu"), action: #selector(resetPosition(_:)), keyEquivalent: "")
             roam.target = self
@@ -331,6 +335,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
         NSApp.mainMenu = mainMenu
+    }
+
+    private func wardrobeMenu() -> NSMenu {
+        let menu = NSMenu()
+        for slot in WardrobeSlot.allCases {
+            if menu.numberOfItems > 0 { menu.addItem(.separator()) }
+            let title = L10n.text("wardrobe.\(slot.rawValue)")
+            if #available(macOS 14, *) {
+                menu.addItem(.sectionHeader(title: title))
+            } else {
+                menu.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+            }
+            let selected = slot.selection()
+            for choice in slot.choices {
+                let label = L10n.text(choice == "auto" ? "automatic" : "wardrobe.\(choice)")
+                let item = NSMenuItem(title: label, action: #selector(selectWardrobeItem(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = (slot, choice)
+                item.state = selected == choice ? .on : .off
+                menu.addItem(item)
+            }
+        }
+        return menu
     }
 
     private func responderItem(_ titleKey: String, action: String, key: String) -> NSMenuItem {
@@ -619,6 +646,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func selectScene(_ sender: NSMenuItem) {
         guard let scene = sender.representedObject as? String else { return }
         applyScene(scene)
+    }
+
+    @objc private func selectWardrobeItem(_ sender: NSMenuItem) {
+        guard let (slot, choice) = sender.representedObject as? (WardrobeSlot, String) else { return }
+        slot.select(choice)
+        wallpaperController?.pushWardrobe()
+        rebuildMenu()
     }
 
     private func applyScene(_ scene: String) {

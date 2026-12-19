@@ -193,6 +193,19 @@ final class WallpaperWindowController: NSObject, WKNavigationDelegate, WKScriptM
         if pageReady { call(webView: webView, function: "setScene", payload: scene) }
     }
 
+    private var wardrobeJSON: String {
+        guard let data = try? JSONSerialization.data(withJSONObject: WardrobeSlot.payload()) else { return "null" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func pushWardrobe() {
+        guard pageReady else { return }
+        evaluate("""
+        window.mikuDesktopWardrobe = \(wardrobeJSON);
+        window.mikuCompanion?.setWardrobe?.(window.mikuDesktopWardrobe)
+        """)
+    }
+
     func setRotationInterval(_ seconds: Int) {
         if backgroundReady { call(webView: backgroundWebView, function: "setRotationInterval", payload: seconds) }
         if pageReady { call(webView: webView, function: "setRotationInterval", payload: seconds) }
@@ -653,10 +666,12 @@ final class WallpaperWindowController: NSObject, WKNavigationDelegate, WKScriptM
         let pinned = (UserDefaults.standard.object(forKey: Self.pinnedAnchorKey) as? Double).map { String($0) } ?? "null"
         let script = """
         window.mikuDesktopInteractive = \(interactive ? "true" : "false");
+        window.mikuDesktopWardrobe = \(webView === self.webView ? wardrobeJSON : "null");
         (function waitForMiku(attempt) {
           const companion = window.mikuCompanion;
           if (companion) {
             companion.setRenderBudget?.(window.mikuDesktopRenderBudget);
+            if (window.mikuDesktopWardrobe) companion.setWardrobe?.(window.mikuDesktopWardrobe);
             companion.setInteractive(window.mikuDesktopInteractive);
             companion.setRotationInterval?.(\(SceneRotation.seconds));
             companion.setPinnedAnchor?.(\(pinned));

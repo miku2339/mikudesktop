@@ -217,6 +217,7 @@ final class StaticHTTPServer {
         case "png": return "image/png"
         case "svg": return "image/svg+xml"
         case "bmp": return "image/bmp"
+        case "glb": return "model/gltf-binary"
         case "pmd": return "application/octet-stream"
         case "txt": return "text/plain; charset=utf-8"
         default: return "application/octet-stream"

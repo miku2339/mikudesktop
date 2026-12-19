@@ -1,8 +1,8 @@
 // Little things Miku holds or wears: an umbrella in the rain, an afternoon drink, a leek to
 // twirl, festival hats, a summer-festival fan and Magical Mirai glowsticks.
 //
-// Everything is built from simple shapes with toon materials so it matches the model's look
-// (the outline pass draws them too). Hand-held props are placed in world space every frame
+// Original GLBs share grip points with the procedural fallbacks.
+// Hand-held props are placed in world space every frame
 // from her hand bones; hats are children of the head bone so they follow every nod.
 // None of them take part in ordinary hit-testing (touching her still means touching her);
 // companion.js asks the worn hat directly, so a pat on the hat is a pat on her head.
@@ -24,7 +24,67 @@ function noRaycast(object) {
   return object;
 }
 
-export function createProps(THREE) {
+export function normalizeWardrobe(value) {
+  const choice = (id, names) => id === 'none' || names.includes(id) ? id : 'auto';
+  return { hat: choice(value?.hat, HAT_NAMES), hand: choice(value?.hand, PROP_NAMES) };
+}
+
+export function wardrobeHand(selection, activity) {
+  // Calling her over waits for empty hands before she starts walking.
+  if (activity.calling) return null;
+  if (selection === 'auto') return activity.ownsProp ? activity.prop : undefined;
+  return selection === 'none' ? null : selection;
+}
+
+const collections = {
+  hats: HAT_NAMES,
+  handheld: ['drink', 'leek', 'fan', 'glowstick'],
+  umbrellas: ['canopyDetail', 'closedUmbrella']
+};
+
+export async function loadPropModels(THREE, read = async url => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  return response.arrayBuffer();
+}) {
+  const { GLTFLoader } = await import('./vendor/loaders/GLTFLoader.js');
+  const loader = new GLTFLoader();
+  const assets = {};
+  const materials = new Map();
+  function stylize(source) {
+    if (materials.has(source)) return materials.get(source);
+    const options = {
+      color: source.color, vertexColors: source.vertexColors, side: source.side,
+      transparent: source.transparent, opacity: source.opacity, depthWrite: !source.transparent,
+      emissive: source.emissive, emissiveIntensity: source.emissiveIntensity
+    };
+    const material = source.roughness >= 0.6
+      ? new THREE.MeshToonMaterial(options)
+      : new THREE.MeshPhongMaterial({ ...options, shininess: 80, specular: 0x444444 });
+    material.userData.outlineParameters = { visible: false };
+    materials.set(source, material);
+    return material;
+  }
+  await Promise.all(Object.entries(collections).map(async ([file, names]) => {
+    try {
+      const bytes = await read(new URL(`../assets/props/${file}.glb`, import.meta.url));
+      const { scene } = await loader.parseAsync(bytes, '');
+      for (const name of names) {
+        const root = scene.getObjectByName(name);
+        if (!root) continue;
+        root.traverse(child => {
+          if (child.isMesh) child.material = stylize(child.material);
+        });
+        assets[name] = root;
+      }
+    } catch (error) {
+      console.warn(`Using built-in shapes for ${file}`, error);
+    }
+  }));
+  return assets;
+}
+
+export function createProps(THREE, assets = {}) {
   const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, ...extra });
   const mesh = (geometry, material) => new THREE.Mesh(geometry, material);
 
@@ -185,6 +245,7 @@ export function createProps(THREE) {
     const hub = mesh(new THREE.SphereGeometry(0.13, 8, 5), toon(TEAL));
     hub.position.y = 0.015;
     canopyHolder.add(tip, hub);
+    if (assets.canopyDetail) canopyHolder.add(assets.canopyDetail);
     root.add(canopyHolder);
 
     const shaft = mesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 8), noOutline(new THREE.MeshPhongMaterial({
@@ -538,18 +599,18 @@ export function createProps(THREE) {
 
   const hand = {
     umbrella: noRaycast(buildUmbrella()),
-    closedUmbrella: noRaycast(buildClosedUmbrella()),
-    drink: noRaycast(buildDrink()),
-    leek: noRaycast(buildLeek()),
-    fan: noRaycast(buildFan()),
-    glowLeft: noRaycast(buildGlowstick()),
-    glowRight: noRaycast(buildGlowstick())
+    closedUmbrella: noRaycast(assets.closedUmbrella ?? buildClosedUmbrella()),
+    drink: noRaycast(assets.drink ?? buildDrink()),
+    leek: noRaycast(assets.leek ?? buildLeek()),
+    fan: noRaycast(assets.fan ?? buildFan()),
+    glowLeft: noRaycast(assets.glowstick ?? buildGlowstick()),
+    glowRight: noRaycast(assets.glowstick?.clone() ?? buildGlowstick())
   };
   const hats = {
-    santa: noRaycast(buildSanta()),
-    witch: noRaycast(buildWitch()),
-    party: noRaycast(buildParty()),
-    beanie: noRaycast(buildBeanie())
+    santa: noRaycast(assets.santa ?? buildSanta()),
+    witch: noRaycast(assets.witch ?? buildWitch()),
+    party: noRaycast(assets.party ?? buildParty()),
+    beanie: noRaycast(assets.beanie ?? buildBeanie())
   };
   const group = new THREE.Group();
   group.name = 'miku-props';
@@ -561,6 +622,7 @@ export function createProps(THREE) {
 
   let hatParent = null;
   let wornHat = null;
+  let ornament = null;
 
   /** Puts a hat on (or takes it off with null). `head` is the head bone. */
   function wearHat(name, head, placement) {
@@ -578,13 +640,19 @@ export function createProps(THREE) {
       }
     }
     wornHat = next ? name : null;
+    ornament = next?.getObjectByName(name + 'Swing') ?? null;
+    if (ornament) ornament.rotation.z = 0;
   }
 
   function hideHandProps() {
     for (const object of Object.values(hand)) object.visible = false;
   }
 
-  return { group, hand, hats, wearHat, hideHandProps, get wornHat() { return wornHat; } };
+  return {
+    group, hand, hats, wearHat, hideHandProps,
+    get ornament() { return ornament; },
+    get wornHat() { return wornHat; }
+  };
 }
 
 /**
