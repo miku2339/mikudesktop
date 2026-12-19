@@ -65,3 +65,16 @@ test('standing fallback discards the previous bed height without foot samples', 
   grounding.update(-2, 0.3, 0);
   assert.equal(mesh.position.y, 0);
 });
+
+test('tucking both feet raises the soles without subtracting height from a jump', () => {
+  const { mesh, grounding } = createFeet();
+  grounding.update(-2, 0.3);
+  for (const bone of mesh.skeleton.bones) bone.position.y = 0.5;
+  grounding.update(-2, 0.3, 1.2, 1);
+  assert.ok(Math.abs(mesh.position.y + 0.8) < 1e-6);
+  for (const gap of grounding.status().soleGaps) assert.ok(Math.abs(gap - 1.7) < 1e-6);
+  grounding.update(-2, 0.3, 0.4, 0.5);
+  assert.ok(Math.abs(grounding.status().lowestSoleY + 1.35) < 1e-6);
+  grounding.update(-2, 0.3);
+  assert.deepEqual(grounding.status().soleGaps, [0, 0]);
+});

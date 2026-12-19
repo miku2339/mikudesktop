@@ -8,18 +8,22 @@
 // -y swings it forwards; an elbow bends the forearm forwards with -y (left) / +y (right).
 // Fingers curl towards the palm with -z (left) / +z (right). Right-side values mirror.
 
+// MMD units per second squared at desktop scale.
+const GRAVITY = 92;
+const HOP_RECOVERY = 0.38;
 const FINGERS = ['人指', '中指', '薬指', '小指'];
 
 export function createGestures(api) {
   const {
     rotateBone, twistBone, offsetBone, setMorph, setSmile, scaleMorph,
-    blinkAmount, easeBetween, envelope, symbol, say, setTurnOffset, lift
+    blinkAmount, easeBetween, envelope, symbol, say, setTurnOffset, fist
   } = api;
 
   const mirror = side => (side === '右' ? -1 : 1);
   const span = (progress, start, end, rise = 0.08, release = rise) => (
     easeBetween(progress, start, start + rise) * (1 - easeBetween(progress, end - release, end))
   );
+  const linearProgress = (value, start, end) => Math.min(1, Math.max(0, (value - start) / (end - start)));
   const motionTime = (variant, elapsed) => (variant.motionElapsed ?? elapsed) * (variant.motionStyle?.pace ?? 1);
   const energy = variant => variant.motionStyle?.energy ?? 1;
   const sideDelay = (side, variant, delay) => delay * (1 - mirror(side) * (variant.motionStyle?.sideBias ?? 0));
@@ -35,7 +39,6 @@ export function createGestures(api) {
     rotateBone(`${side}親指２`, 0, 0, s * thumb * 0.6);
   }
 
-  const fist = (side, amount) => curl(side, 1.35 * amount);
   // Index and middle up, the rest folded: a "V".
   const peace = (side, amount) => {
     curl(side, 1.4 * amount, ['薬指', '小指'], 1.1 * amount);
@@ -82,21 +85,81 @@ export function createGestures(api) {
     rotateBone('アホ毛２', bounce * 0.7, 0, 0);
   }
 
-  function hop(progress, start, length, height) {
-    const local = (progress - start) / length;
-    const airborne = span(local, 0, 1, 0.45, 0.55);
-    const compression = 0.17 * span(local, -0.32, 0, 0.16) * easeBetween(progress, 0, start)
-      + 0.13 * span(local, 1, 1.34, 0.12, 0.22);
-    if (airborne === 0 && compression === 0) return;
-    // Feet are pinned to the floor every frame, so a hop has to lift the whole body.
-    lift(height * airborne * 4);
-    const bend = airborne * 0.45 + compression;
-    for (const side of ['左', '右']) {
-      rotateBone(`${side}足`, -0.44 * bend, 0, 0);
-      rotateBone(`${side}ひざ`, bend, 0, 0);
-      rotateBone(`${side}足首`, -0.44 * bend, 0, 0);
+  const hops = [];
+
+  // Keep the apex on the gesture beat. Flight time follows height in world units,
+  // independent of how long she holds the expression or how fast she talks.
+  function hop(progress, variant, beat, height, alternate = false) {
+    const duration = variant.motionDuration ?? 3.2;
+    const peak = height * energy(variant);
+    if (!Number.isFinite(peak) || peak <= 0 || !Number.isFinite(duration)) return;
+    const half = Math.sqrt(2 * peak / GRAVITY);
+    const apex = Math.max(beat * duration, half + 0.15);
+    const time = progress * duration - apex;
+    const prep = Math.min(0.29, apex - half);
+    if (time <= -half - prep || time >= half + HOP_RECOVERY || duration <= apex + half) return;
+    const lead = mirror(variant.side ?? '右') * (alternate ? -1 : 1);
+    hops.push({ time, half, lead, prep });
+  }
+
+  // Consume the current gesture's requests once, before the standing leg solve.
+  // A reaction can replace the arms immediately, but the body still has to land.
+  function applyHop(previous, elapsed, disabled = false) {
+    if (disabled) {
+      hops.length = 0;
+      return null;
     }
-    ahoge(-airborne * 0.4 + compression * 1.1);
+    if (previous && previous.time > -previous.half && elapsed >= previous.at) {
+      const time = previous.time + (elapsed - previous.at);
+      if (time < previous.half || (!hops.length && time < previous.half + HOP_RECOVERY)) {
+        hops.length = 0;
+        hops.push({ ...previous, time });
+      }
+    }
+    let frame = null;
+    // The recovery of the first jump can flow into preparation for the next.
+    for (const hop of hops) {
+      const pose = poseHop(hop);
+      if (!frame || pose.height >= frame.height) frame = { ...hop, ...pose, at: elapsed };
+    }
+    hops.length = 0;
+    return frame;
+  }
+
+  function poseHop({ time, half, lead, prep }) {
+    const launch = time + half;
+    const contact = time - half;
+    const strength = half / 0.16;
+    const height = Math.max(0, -0.5 * GRAVITY * launch * contact);
+    const free = span(time, -half, half, half * 0.38, half * 0.45);
+
+    // Ease down, accelerate through toe-off, then brake into a shorter landing
+    // squat. Lower the hips so the planted-foot solver actually bends the knees.
+    const push = Math.min(0.095, prep * 0.44);
+    const load = launch < -push ? easeBetween(launch, -prep, -push)
+      : 1 - Math.pow(linearProgress(launch, -push, 0), 2.5);
+    const brake = 1 - Math.pow(1 - linearProgress(contact, 0, 0.085), 2.5);
+    const absorb = brake * (1 - easeBetween(contact, 0.085, 0.335));
+    const soften = span(time, -half - push, half + 0.09, push, 0.09) * (1 - free);
+    const dip = (0.56 * load + 0.46 * absorb + 0.065 * soften) * strength;
+    const arc = Math.max(0, 1 - (time / half) ** 2);
+    offsetBone('センター', lead * (0.09 * load - 0.095 * arc - 0.055 * absorb), -dip, -0.36 * dip);
+    const lean = span(launch, -prep, 0.035, prep * 0.64, 0.1)
+      + 0.86 * span(contact, -0.03, 0.36, 0.14, 0.25);
+    rotateBone('上半身', (0.165 * lean - 0.075 * arc) * strength, 0.05 * lead * arc, 0.115 * lead * arc);
+    const nod = span(contact, 0.015, HOP_RECOVERY, 0.125, 0.24);
+    rotateBone('頭', (0.065 * nod - 0.06 * load - 0.035 * arc) * strength, 0, 0.03 * lead * arc);
+    for (const side of ['左', '右']) {
+      const sign = mirror(side);
+      const tucked = sign === lead;
+      const curl = span(time, -half, half, half * (tucked ? 1.12 : 0.8), half * (tucked ? 0.88 : 1.2));
+      const bend = (tucked ? 1.02 : 0.36) * curl * strength + 1.1 * dip;
+      rotateBone(side + '足', -(tucked ? 0.30 : 0.55) * bend, 0, sign * (tucked ? 0.175 : 0.045) * curl);
+      rotateBone(side + 'ひざ', bend, 0, 0);
+      rotateBone(side + '足首', -0.48 * bend + 0.16 * arc, 0, 0);
+    }
+    ahoge(0.38 * lean - 0.32 * arc - 0.26 * nod);
+    return { height, free };
   }
 
   // ---- idle actions ----------------------------------------------------------
@@ -163,7 +226,7 @@ export function createGestures(api) {
 
   function idolPose(progress, elapsed, variant = {}) {
     idolPoseAt(progress, 0.045, variant.side ?? '右');
-    hop(progress, 0.075, 0.17, 0.25 * energy(variant));
+    hop(progress, variant, 0.15, 1.0);
     if (progress > 0.12) say(variant, 1, 'idol');
   }
 
@@ -186,7 +249,7 @@ export function createGestures(api) {
     if (!idea) return;
     // "I've got it!": finger up, eyes sparkle, a little hop.
     const eureka = span(progress, 0.61, 0.98, 0.07, 0.16);
-    hop(progress, 0.655, 0.12, 0.18 * energy(variant));
+    hop(progress, variant, 0.7, 0.72);
     if (eureka > 0.001) {
       armUp(side, span(progress, 0.64, 0.98, 0.075, 0.16), { height: 0.15, bend: 1.2 });
       point(side, span(progress, 0.66, 0.99, 0.09, 0.13));
@@ -267,9 +330,9 @@ export function createGestures(api) {
     if (sleepy > 0.7 && Math.floor(elapsed / 1.1) !== Math.floor((elapsed - 0.05) / 1.1)) symbol('z', 'sleep', 0.04);
     if (progress > 0.2) say(variant, 1, 'doze');
     const awake = span(progress, 0.7, 1, 0.03);
+    hop(progress, variant, 0.743, 0.55);
     if (awake > 0.001) {
       const jolt = span(progress, 0.7, 0.84, 0.035, 0.085);
-      lift(0.55 * jolt * energy(variant));
       rotateBone('頭', -0.1 * jolt, 0, 0);
       for (const side of ['左', '右']) rotateBone(`${side}腕`, 0, 0, mirror(side) * 0.35 * jolt);
       ahoge(-0.5 * jolt);
@@ -311,18 +374,29 @@ export function createGestures(api) {
     // Fist pump and a hop: "Let's do our best!"
     const side = variant.side ?? '右';
     const ready = span(progress, 0.055, 0.94, 0.13, 0.18);
-    const pump = (span(progress, 0.27, 0.49, 0.095, 0.12)
-      + 0.72 * span(progress, 0.52, 0.77, 0.08, 0.16)) * Math.min(1, energy(variant));
-    armUp(side, ready * (0.3 + 0.7 * pump), { height: 0.7, bend: 0.4 + 0.5 * (1 - pump) });
+    const s = mirror(side);
+    // Drive from the shoulder, opening the elbow just behind it. The other
+    // fist stays close to the chest and settles a beat after the landing.
+    const drive = p => span(p, 0.278, 0.495, 0.088, 0.11) + 0.84 * span(p, 0.515, 0.77, 0.08, 0.15);
+    const pump = drive(progress);
+    const extend = drive(progress - 0.017);
+    const windup = span(progress, 0.22, 0.34, 0.065) + 0.65 * span(progress, 0.46, 0.57, 0.055);
+    rotateBone('上半身', 0, -s * 0.12 * (pump - windup), s * 0.075 * windup);
+    rotateBone(side + '肩', 0, 0, s * (0.22 * pump - 0.07 * windup));
+    rotateBone(side + '腕', 0, -s * (0.47 * ready - 0.25 * pump), s * (1.97 * pump - 0.22 * windup));
+    rotateBone(side + 'ひじ', 0, -s * (0.64 * ready - 0.56 * extend), s * (1.86 * ready - 1.65 * extend));
+    twistBone(side + 'ひじ', side + '手首', s * (0.66 * ready + 0.46 * extend));
+    rotateBone(side + '手首', 0, 0, s * 0.12 * (extend - pump));
     const other = side === '右' ? '左' : '右';
     const fingers = span(progress, 0.045, 0.96, 0.1, 0.2);
     fist(side, fingers);
-    faceReach(other, progress, 0.075, 0.96, 0.15, 0.2, 'chin', 0, 0.55);
+    faceReach(other, progress, 0.075, 0.96, 0.15, 0.2, 'chin', 0, 0.82 + 0.09 * drive(progress - 0.032));
     fist(other, span(progress, 0.065, 0.98, 0.12, 0.19));
-    hop(progress, 0.31, 0.16, 0.3 * energy(variant));
-    hop(progress, 0.555, 0.15, 0.22 * energy(variant));
+    hop(progress, variant, 0.372, 1.2);
+    hop(progress, variant, 0.604, 0.88, true);
     rotateBone('頭', 0.06 * span(progress, 0.09, 0.31, 0.11), 0, 0.04 * mirror(side) * ready);
-    setMorph('ｷﾘｯ', 0.5 * ready);
+    setMorph('ｷﾘｯ', 0.5 * ready * (1 - pump));
+    setMorph('笑い', 0.88 * span(progress, 0.315, 0.495, 0.05, 0.095));
     setSmile(Math.max(0.12, 0.9 * ready));
     setMorph('あ', 0.35 * ready * (0.4 + 0.6 * pump));
     if (progress > 0.28) say(variant, 1, 'cheer');
@@ -402,7 +476,7 @@ export function createGestures(api) {
     // Thunder! Jumps, covers her ears, then laughs it off nervously.
     const jump = span(progress, 0, 0.22, 0.025, 0.13);
     const ears = span(progress, 0.06, 0.81, 0.11, 0.18);
-    hop(progress, 0.03, 0.16, 0.225 * energy(variant));
+    hop(progress, variant, 0.112, 0.9);
     for (const side of ['左', '右']) {
       const s = mirror(side);
       const p = progress - sideDelay(side, variant, 0.013);
@@ -603,8 +677,8 @@ export function createGestures(api) {
       const fingers = span(p, 0.055, 0.96, 0.14, 0.18);
       curl(side, 1.62 * fingers, FINGERS, 0.6 * fingers);
     }
-    hop(progress, 0.22, 0.16, 0.22 * energy(variant));
-    hop(progress, 0.435, 0.13, 0.16 * energy(variant));
+    hop(progress, variant, 0.285, 0.88);
+    hop(progress, variant, 0.49, 0.64, true);
     // Leaning in a little, head tilted, a happy wobble.
     const time = motionTime(variant, elapsed);
     const wobble = Math.sin(time * 7) * 0.035 * span(progress, 0.2, 0.75, 0.1);
@@ -625,7 +699,7 @@ export function createGestures(api) {
   function surprised(progress, elapsed, variant = {}) {
     // A little jump back, both hands up near her mouth.
     const hands = span(progress, 0.04, 0.87, 0.13, 0.19);
-    hop(progress, 0.026, 0.15, 0.15 * energy(variant));
+    hop(progress, variant, 0.115, 0.6);
     offsetBone('センター', 0, 0, -0.3 * hands);
     for (const side of ['左', '右']) {
       faceReach(side, progress - sideDelay(side, variant, 0.012), 0.052, 0.87, 0.13, 0.19, 'gasp');
@@ -678,7 +752,7 @@ export function createGestures(api) {
 
   return {
     dance, idolPose, think, tidyHair, yawn, doze, sneeze, cheer, bored, shiver, skyLook,
-    startle, bow, shakeHead, laugh, clap, shy, sad, pout, surprised, excited, micro, MICRO, scaleMorph
+    startle, bow, shakeHead, laugh, clap, shy, sad, pout, surprised, excited, micro, MICRO, scaleMorph, applyHop
   };
 }
 

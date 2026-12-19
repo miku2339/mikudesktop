@@ -770,7 +770,7 @@ export function createWalking({ model, bones, restPose }) {
    * Call every frame after the pose, instead of solve(), while she isn't walking.
    * `active` false (carried, dragged, lying, spinning…) lets the feet follow the body again.
    */
-  function holdStance({ active, delta = 0, release = false }) {
+  function holdStance({ active, delta = 0, release = false, footFreedom = 0 }) {
     const safeDelta = THREE.MathUtils.clamp(Number(delta) || 0, 0, 0.1);
     // Picked up, dragged or lying down: the feet go with her at once.
     if (release) {
@@ -838,7 +838,8 @@ export function createWalking({ model, bones, restPose }) {
         target = canonicalPosition.copy(targetPosition);
         quaternion = currentWorldQuaternion.copy(stance.step.fromQ[side]).slerp(stance.quaternions[side], eased).clone();
       }
-      solveLegTo(leg, target.clone(), quaternion, stance.weight);
+      // Let the legs tuck in flight while retaining the same landing targets.
+      solveLegTo(leg, target.clone(), quaternion, stance.weight * (1 - footFreedom));
     }
     if (stance.step) {
       stance.step.progress = Math.min(1, stance.step.progress + safeDelta / STANCE_STEP_SECONDS);

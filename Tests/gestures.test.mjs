@@ -124,7 +124,7 @@ function poseClap(rig, elapsed) {
     symbol: () => {},
     say: () => {},
     setTurnOffset: () => {},
-    lift: () => {}
+    fist: () => {}
   });
   gestures.clap(0.5, elapsed, {});
   applyGrantRotations(rig);
@@ -201,9 +201,10 @@ function poseGesture(rig, name, progress, variant = {}, elapsed = 0) {
     symbol: () => {},
     say: () => {},
     setTurnOffset: () => {},
-    lift: () => {}
+    fist: () => {}
   });
   gestures[name](progress, elapsed, { side: '右', ...variant });
+  gestures.applyHop(null, elapsed);
   applyGrantRotations(rig);
   rig.model.updateMatrixWorld(true);
 }

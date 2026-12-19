@@ -239,7 +239,7 @@ const state = {
   pendingShake: null,
   lastImpact: 0,
   turnOffset: 0,
-  hopLift: 0,
+  hop: null,
   // Turning away from you while she's upset (eased so it never snaps).
   upset: { x: 0, v: 0, side: 1 },
   yawWatch: { recoverUntil: -Infinity },
@@ -2325,9 +2325,10 @@ function updateHoverBlend(elapsed, motionActive) {
 }
 
 function updateStandingStance(gaitPose, gaitDisabled) {
-  const release = gaitDisabled || state.hopLift > 0.001 || Math.abs(turning.yaw.v) >= 1.5;
+  const release = gaitDisabled || Math.abs(turning.yaw.v) >= 1.5;
   walking?.holdStance({
     active: !gaitPose.active && !release,
+    footFreedom: state.hop?.free ?? 0,
     release,
     delta: springDelta
   });
@@ -2339,6 +2340,7 @@ function updateModel(elapsed) {
     activityFatigue.observe('idle', performance.now() / 1000);
     props?.hideHandProps();
     updateHat();
+    state.hop = null;
     updateSleepingModel(elapsed);
     return;
   }
@@ -2352,7 +2354,6 @@ function updateModel(elapsed) {
   if (carrying) reactToShaking(shaken);
   else if (state.pendingShake) startShakeAftermath(elapsed);
   state.turnOffset = 0;
-  state.hopLift = 0;
   const activeReaction = reducedMotion.matches ? null : activeReactionAt(elapsed);
   const pointerBusy = Boolean(state.pointer);
   const sleeping = sleepState.phase !== 'awake';
@@ -2532,6 +2533,7 @@ function updateModel(elapsed) {
   if (behaviorName === 'dizzy') applyDizzy(behavior.progress, elapsed, behavior.variant);
   if (GESTURE_TYPES.includes(behaviorName)) applyGesture(behaviorName, behavior, elapsed);
   else if (!reaction && !state.pointer) applyMicroExpression(behaviorName, elapsed);
+  state.hop = gestures.applyHop(state.hop, elapsed, gaitDisabled);
   if (behaviorName === 'ouch') applyOuch(behavior.progress, elapsed, behavior.variant);
   if (behaviorName === 'boundary') applyBoundary(behavior.progress, elapsed, behavior.variant);
   if (behaviorName === 'snub') applySnub(behavior.progress, elapsed, behavior.variant);
@@ -3306,13 +3308,14 @@ const gestures = createGestures({
   symbol: (text, kind, dx = 0) => floatSymbol(text, kind, 0, dx),
   say: gestureSay,
   setTurnOffset: value => { state.turnOffset = value; },
-  lift: value => { state.hopLift = Math.max(state.hopLift, value); }
+  fist: (side, amount) => curlFingers(side, RPS_SHAPES.rock, amount)
 });
 
 function applyGesture(name, behavior, elapsed) {
   const variant = behavior.variant ?? {};
   if (name === 'skyLook' && !variant.style) variant.style = state.weather?.kind === 'snow' ? 'snow' : 'rain';
   if (!variant.side) variant.side = variant.flip === -1 ? '左' : '右';
+  variant.motionDuration = behavior.duration;
   gestures[name]?.(behavior.progress, elapsed, variant);
 }
 
@@ -4128,7 +4131,8 @@ function renderState(timestamp) {
       grounding.update(
         camera.position.y + CAMERA_HEIGHT * (0.5 - groundScreenY),
         mixNumber(background.periodWeights, 'shadowOpacity') * 1.5 * env.shadowScale,
-        carryPose.height + state.hopLift
+        carryPose.height + (state.hop?.height ?? 0),
+        state.hop?.free ?? 0
       );
     }
     applySleepVisibility(background.periodWeights);
@@ -4152,7 +4156,7 @@ function sceneIsCrossfading(elapsed) {
 
 function renderInteractionActive() {
   if (!showsCharacter || reducedMotion.matches) return false;
-  if (state.pointer?.dragging || state.pointer?.leading || state.motionTransition || state.gaitActive) return true;
+  if (state.pointer?.dragging || state.pointer?.leading || state.motionTransition || state.gaitActive || state.hop) return true;
   if (state.behavior === 'sleeping' && state.sleepMoving) return true;
   if (state.behavior && !['idle', 'idle-reduced', 'sleeping', 'rest-standing', 'rest'].includes(state.behavior)) return true;
   if (state.hover && state.hoverBlend < 0.99 && !state.pointer) return true;

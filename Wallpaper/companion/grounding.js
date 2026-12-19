@@ -38,12 +38,14 @@ export function createGrounding(scene) {
   const feet = [0, 1].map(() => ({ samples: [], minY: Infinity, minX: Infinity, maxX: -Infinity, centerX: 0 }));
   let model = null;
   let lastGroundY = null;
+  let plantedFloor = null;
   let lowestSoleY = null;
   let soleGaps = [null, null];
 
   function attach(nextModel) {
     model = nextModel;
     lastGroundY = null;
+    plantedFloor = null;
     lowestSoleY = null;
     soleGaps = [null, null];
     for (const foot of feet) foot.samples = [];
@@ -79,7 +81,7 @@ export function createGrounding(scene) {
     return feet.some(foot => foot.samples.length > 0);
   }
 
-  function update(groundY, opacity, elevation = 0) {
+  function update(groundY, opacity, elevation = 0, footFreedom = 0) {
     if (!model || !Number.isFinite(groundY)) return;
     model.position.y = 0;
     if (!feet.some(foot => foot.samples.length > 0)) return;
@@ -101,7 +103,11 @@ export function createGrounding(scene) {
       floorY = Math.min(floorY, foot.minY);
     }
     if (!Number.isFinite(floorY)) return;
-    const lift = Number.isFinite(elevation) ? Math.max(0, elevation) : 0;
+    // During flight the hips follow the arc. A tucked heel should raise the
+    // shoe instead of pulling the whole body back towards the floor.
+    if (!footFreedom && !elevation) plantedFloor = floorY;
+    const tuck = footFreedom * (floorY - (plantedFloor ?? floorY));
+    const lift = Number.isFinite(elevation) ? Math.max(0, elevation + tuck) : 0;
     model.position.y = groundY - floorY + lift;
     model.updateMatrixWorld(true);
     lastGroundY = groundY;

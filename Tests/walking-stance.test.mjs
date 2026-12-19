@@ -23,10 +23,10 @@ function sourceFor(name) {
   throw new Error(`Could not extract ${name}`);
 }
 
-function integratedStanceCall({ gaitActive = false, gaitDisabled = false, hopLift = 0, turnSpeed = 0 } = {}) {
+function integratedStanceCall({ gaitActive = false, gaitDisabled = false, footFreedom = 0, turnSpeed = 0 } = {}) {
   let call = null;
   const context = vm.createContext({
-    state: { hopLift },
+    state: { hop: { free: footFreedom } },
     turning: { yaw: { v: turnSpeed } },
     springDelta: 1 / 60,
     walking: { holdStance: options => { call = options; } }
@@ -179,6 +179,7 @@ test('reset forgets the old stance and plants again where she is', () => {
 test('a fast turn releases immediately and re-plants at the new heading', () => {
   assert.deepEqual(integratedStanceCall({ turnSpeed: 1.5 }), {
     active: false,
+    footFreedom: 0,
     release: true,
     delta: 1 / 60
   });
@@ -205,10 +206,22 @@ test('a fast turn releases immediately and re-plants at the new heading', () => 
   }
 });
 
-test('a hop releases the stance in the same frame', () => {
-  assert.deepEqual(integratedStanceCall({ hopLift: 0.002 }), {
-    active: false,
-    release: true,
-    delta: 1 / 60
-  });
+test('a hop frees the knees in flight and returns to the same planted feet on contact', () => {
+  const rig = loadLegRig();
+  const walking = createWalking(rig);
+  for (let i = 0; i < 16; i++) walking.holdStance(integratedStanceCall());
+  const start = anklePose(rig, '左').position;
+  const targets = walking.stanceStatus().targets;
+  const height = freedom => {
+    resetRig(rig.restPose);
+    rig.bones.get('左ひざ').rotation.x = 0.8;
+    walking.holdStance(integratedStanceCall({ footFreedom: freedom }));
+    assert.deepEqual(walking.stanceStatus().targets, targets);
+    return anklePose(rig, '左').position.y - start.y;
+  };
+  const partial = height(0.5);
+  assert.ok(partial > 0.1 && height(1) > partial + 0.1);
+  assert.ok(Math.abs(height(0)) < 0.01);
+  assert.ok(anklePose(rig, '左').position.distanceTo(start) < 0.01);
+  assert.equal(integratedStanceCall({ gaitDisabled: true }).release, true);
 });
