@@ -148,9 +148,9 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let root = dir.join("Wallpaper");
         fs::create_dir_all(root.join("companion")).unwrap();
-        fs::create_dir_all(root.join("assets/companion-model")).unwrap();
+        fs::create_dir_all(root.join("assets")).unwrap();
         fs::write(root.join("companion/index.html"), "page").unwrap();
-        fs::write(root.join("assets/companion-model/miku_v2.pmd"), "default").unwrap();
+        fs::write(root.join("assets/miku.png"), "portrait").unwrap();
         fs::write(dir.join("secret.txt"), "outside").unwrap();
         let imported = dir.join("CharacterModels/tda");
         fs::create_dir_all(&imported).unwrap();
@@ -165,7 +165,7 @@ mod tests {
         let f = fixture("page", false);
         assert!(f.files.resolve("/companion/index.html").unwrap().ends_with("index.html"));
         assert!(f.files.resolve("/companion/").unwrap().ends_with("index.html"));
-        assert!(f.files.resolve("/assets/companion-model/miku_v2.pmd").is_some());
+        assert!(f.files.resolve("/assets/miku.png").is_some());
     }
 
     #[test]

@@ -63,7 +63,6 @@ if [[ "$skip_tda" == false ]]; then
     python3 "$project_root/scripts/import-tda-model.py" --user
   fi
 fi
-"$project_root/scripts/fetch-model.sh"
 "$project_root/scripts/build-app.sh" --public
 
 source_app="$HOME/Library/Application Support/com.qimake.MikuDesktopBuild/Miku Desktop.app"

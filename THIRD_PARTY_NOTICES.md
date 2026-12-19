@@ -8,9 +8,7 @@ Vendored from [three.js r171](https://github.com/mrdoob/three.js/tree/r171), inc
 
 ## Hatsune Miku model
 
-Animasa Hatsune Miku v2.3, originally bundled with MikuMikuDance. The model and eye texture are fetched separately from the [three.js r171 Miku example](https://github.com/mrdoob/three.js/tree/r171/examples/models/mmd/miku). See `Wallpaper/assets/companion-model/readme_miku_v2.txt`, `readme.txt` and `ASSET-NOTICE.txt`. These assets are not covered by the three.js MIT license or the project’s PolyForm Noncommercial license.
-
-Hatsune Miku is a character of Crypton Future Media, Inc. Consult [Piapro character licensing](https://piapro.jp/license/character_guideline) for character use. The repository does not include model weights or character model binaries. A local build may contain the separately downloaded character model; the build does not grant redistribution rights.
+Hatsune Miku is a character of Crypton Future Media, Inc. Consult [Piapro character licensing](https://piapro.jp/license/character_guideline) for character use.
 
 The optional detailed classic-outfit model is **Tda式初音ミク デフォ服ver v1.1**, edited by **金子卵黄** from **Tda**'s model. Obtain it from the [author's original distribution](https://bowlroll.net/file/16344) and read the included terms before importing the original ZIP through Settings → Character. The app keeps `ReadMe_Tda.txt`, `ReadMe_Tda_English.txt` and `ReadMe_金子卵黄.txt` with the locally imported assets. Both authors prohibit redistribution of the unmodified original data. The optional model and its textures are excluded from this repository and must not be included in public binary releases.
 

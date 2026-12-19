@@ -29,16 +29,15 @@ jobs:
       - name: Select Rust stable MSVC
         run: rustup default stable-x86_64-pc-windows-msvc
 
-      - name: Fetch public default model
-        run: ./windows/scripts/fetch-model.ps1
-
       - name: Validate Windows helper syntax
         run: |
-          $tokens = $null
-          $errors = $null
-          $source = Get-Content windows/scripts/platform-host.ps1 -Raw
-          $null = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
-          if ($errors.Count) { throw ($errors | Out-String) }
+          foreach ($script in @('platform-host.ps1', 'install-app.ps1')) {
+            $tokens = $null
+            $errors = $null
+            $source = Get-Content "windows/scripts/$script" -Raw
+            $null = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw ($errors | Out-String) }
+          }
 
       - name: Run interface tests
         run: node --test windows/ui/tests/*.test.mjs
@@ -63,6 +62,12 @@ jobs:
           }
           if (-not (Test-Path -LiteralPath (Join-Path $destination 'Wallpaper/companion/index.html') -PathType Leaf)) {
             throw 'The portable app is missing its companion page.'
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $destination 'Wallpaper/assets/miku.png') -PathType Leaf)) {
+            throw 'The portable app is missing its 2D portrait.'
+          }
+          if (Get-ChildItem -LiteralPath $destination -Recurse -File | Where-Object { $_.Extension -in '.pmd', '.pmx' -or $_.Name -eq 'eyeM2.bmp' }) {
+            throw 'The portable app contains private character assets.'
           }
 
       - name: Upload portable app

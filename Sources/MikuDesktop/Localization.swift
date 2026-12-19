@@ -281,6 +281,7 @@ enum L10n {
         "resetPosition": [.traditionalChinese: "讓她自由走動", .english: "Let her roam", .japanese: "自由に歩かせる", .korean: "자유롭게 걷게 하기"],
         "personality": [.traditionalChinese: "性格", .english: "Personality", .japanese: "性格", .korean: "성격"],
         "characterModel": [.traditionalChinese: "3D 模型", .english: "3D model", .japanese: "3D モデル", .korean: "3D 모델"],
+        "characterModelPortrait": [.traditionalChinese: "2D 立繪", .english: "2D portrait", .japanese: "2D 立ち絵", .korean: "2D 일러스트"],
         "characterModelImport": [.traditionalChinese: "匯入 Tda ZIP…", .english: "Import Tda ZIP…", .japanese: "Tda ZIP を読み込む…", .korean: "Tda ZIP 가져오기…"],
         "characterModelDownload": [.traditionalChinese: "作者下載頁", .english: "Author download", .japanese: "作者の配布ページ", .korean: "제작자 배포 페이지"],
         "characterModelImporting": [.traditionalChinese: "正在匯入模型…", .english: "Importing model…", .japanese: "モデルを読み込み中…", .korean: "모델을 가져오는 중…"],

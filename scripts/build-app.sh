@@ -30,14 +30,9 @@ staging_app="$staging_root/Miku Desktop.app"
 staging_zip="$staging_root/Miku Desktop.zip"
 trap 'rm -rf "$staging_root"' EXIT
 
-if [[ ! -f "$wallpaper_source/assets/companion-model/miku_v2.pmd" || ! -f "$wallpaper_source/assets/companion-model/eyeM2.bmp" ]]; then
-  echo "Missing Miku model assets. Run scripts/fetch-model.sh first." >&2
-  exit 1
-fi
-
 swift build -c release --package-path "$project_root"
 
-mkdir -p "$staging_app/Contents/MacOS" "$staging_app/Contents/Resources/Wallpaper"
+mkdir -p "$staging_app/Contents/MacOS" "$staging_app/Contents/Resources/Wallpaper/assets"
 cp "$build_product" "$staging_app/Contents/MacOS/MikuDesktop"
 cp "$project_root/Info.plist" "$staging_app/Contents/Info.plist"
 cp "$project_root/Resources/AppIcon.icns" "$staging_app/Contents/Resources/AppIcon.icns"
@@ -45,11 +40,10 @@ cp "$project_root/LICENSE" "$staging_app/Contents/Resources/LICENSE"
 cp "$project_root/THIRD_PARTY_NOTICES.md" "$staging_app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 ditto --norsrc "$project_root/Resources/Knowledge" "$staging_app/Contents/Resources/Knowledge"
 ditto --norsrc "$wallpaper_source/companion" "$staging_app/Contents/Resources/Wallpaper/companion"
-ditto --norsrc "$wallpaper_source/assets" "$staging_app/Contents/Resources/Wallpaper/assets"
-if [[ "$public_build" == true ]]; then
-  rm -rf "$staging_app/Contents/Resources/Wallpaper/assets/companion-model/tda"
-  echo "Public build: optional Tda model excluded."
-elif [[ -d "$wallpaper_source/assets/companion-model/tda" ]]; then
+ditto --norsrc "$wallpaper_source/assets/scenes" "$staging_app/Contents/Resources/Wallpaper/assets/scenes"
+cp "$wallpaper_source/assets/miku.png" "$staging_app/Contents/Resources/Wallpaper/assets/miku.png"
+if [[ "$public_build" == false && -d "$wallpaper_source/assets/companion-model/tda" ]]; then
+  ditto --norsrc "$wallpaper_source/assets/companion-model/tda" "$staging_app/Contents/Resources/Wallpaper/assets/companion-model/tda"
   echo "Note: this build includes the Tda model. Do not share the zip; use --public for a shareable build." >&2
 fi
 chmod 755 "$staging_app/Contents/MacOS/MikuDesktop"

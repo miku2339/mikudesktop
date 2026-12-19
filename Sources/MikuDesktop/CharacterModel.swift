@@ -27,11 +27,11 @@ enum CharacterModelStore {
         return support.appendingPathComponent("MikuDesktop/CharacterModels/tda", isDirectory: true)
     }
 
-    static var currentModelName: String {
+    static var currentModelName: String? {
         let bundled = Bundle.main.resourceURL?.appendingPathComponent("Wallpaper/assets/companion-model/tda/miku.pmx")
         return FileManager.default.fileExists(atPath: directory.appendingPathComponent("miku.pmx").path)
             || bundled.map { FileManager.default.fileExists(atPath: $0.path) } == true
-            ? "Tda / 金子卵黄 v1.1" : "Animasa"
+            ? "Tda / 金子卵黄 v1.1" : nil
     }
 
     static func importArchive(from archive: URL) throws {

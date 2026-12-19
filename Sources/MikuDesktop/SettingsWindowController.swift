@@ -933,7 +933,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
     private func refreshCharacterModel() {
         characterModelStatus.stringValue = importingCharacterModel
             ? L10n.text("characterModelImporting")
-            : CharacterModelStore.currentModelName
+            : (CharacterModelStore.currentModelName ?? L10n.text("characterModelPortrait"))
         characterModelImportButton.isEnabled = !importingCharacterModel
     }
 

@@ -8,15 +8,15 @@
 
 ## Windows 預覽版
 
-Windows 程式位於 [`windows`](https://github.com/miku2339/miku_desktop/tree/windows) 分支，完整使用與建置方式見 [Windows README](windows/README.md)。下方的原生功能與安裝章節介紹 macOS 版。
+Windows 程式位於 [`windows`](https://github.com/miku2339/mikudesktop/tree/windows) 分支，完整使用與建置方式見 [Windows README](windows/README.md)。下方的原生功能與安裝章節介紹 macOS 版。
 
 - **桌面伴侶**：背景在桌面圖示後，Miku 與可拖動的「♪／聊天／手帳／設定」控制列留在桌面，一般程式可以覆蓋；控制列記住上次的位置。
 - **AI**：使用此電腦的 Ollama，或自己的相容 OpenAI API 雲端服務。Ollama 預設端點為 `http://127.0.0.1:11434/v1`，先下載模型，再到設定重新整理模型清單。雲端金鑰存於 Windows Credential Manager。
 - **聊天與陪伴**：圖片選取／貼上／拖放、記憶與關係、手帳／日記／月曆、猜拳與歌曲問答／節奏遊戲、歌曲知識、回憶相簿，以及選用的天氣／前景程式／媒體／畫面觀察。
-- **Tda 角色**：在設定選取作者原始 `Tda式デフォ服ミク_ver1.1.zip`，校驗後私人匯入並優先使用。公開套件保留 Animasa 備用角色，不附 Tda 模型或貼圖。
+- **Tda 角色**：預設顯示 2D 立繪。在設定選取作者原始 `Tda式デフォ服ミク_ver1.1.zip`，校驗後私人匯入並載入 3D 模型。
 - **語音**：Windows 已安裝的原生語音或自備 localhost TTS；通話支援分段播放、嘴型同步與手動打斷。擁有者的私人 Miku 聲線、模型及訓練素材不對外提供。
 
-可從 [Windows 建置](https://github.com/miku2339/miku_desktop/actions/workflows/windows-build.yml) 下載成功執行的 `miku-desktop-windows-x64` 產物（需要 GitHub 登入），解壓後執行 `miku-desktop.exe`，保留相鄰的 `Wallpaper/` 等檔案。建置產物保留 3 天；也可依 Windows README 從原始碼建置。目前沒有已驗證的 NSIS 安裝檔或程式碼簽章。
+可從 [Windows 建置](https://github.com/miku2339/mikudesktop/actions/workflows/windows-build.yml?query=branch%3Awindows) 下載成功執行的 `miku-desktop-windows-x64` 產物（需要 GitHub 登入），解壓後執行 `miku-desktop.exe`，保留相鄰的 `Wallpaper/` 等檔案。建置產物保留 3 天；也可依 Windows README 從原始碼建置。目前沒有已驗證的 NSIS 安裝檔或程式碼簽章。
 
 **驗證範圍**：Windows 11（10.0.26200）／RTX 3080／單螢幕遠端桌面已確認桌面控制列、聊天入口、App 內 Ollama 繁體中文回覆與相簿拍照。麥克風與通話音訊尚未實測；Windows 10、多螢幕不同 DPI、實體主控台與 NSIS 安裝仍待驗收。
 
@@ -84,8 +84,8 @@ Windows 程式位於 [`windows`](https://github.com/miku2339/miku_desktop/tree/w
 ## 安裝與建置
 
 ```sh
-git clone https://github.com/miku2339/miku_desktop.git
-cd miku_desktop
+git clone https://github.com/miku2339/mikudesktop.git
+cd mikudesktop
 ./scripts/install-app.sh
 ```
 
@@ -134,7 +134,7 @@ App 每天自動向 GitHub 檢查一次正式版本；有新版時，選單列�
 2. 開啟 **手帳 → 設定 → 角色**，按 **匯入 Tda ZIP…**，選取該壓縮檔。
 3. 匯入完成後，桌面角色會立即切換成 Tda。模型與原作者的規約保存在這部 Mac，更新 App 後仍會保留。
 
-匯入前會使用內附的 Animasa 模型。公開安裝包不包含 Tda 模型與貼圖。
+匯入前會顯示 2D 立繪。3D 模型與貼圖由使用者自行匯入。
 
 從原始碼建置時，也可用 Python 3 匯入後再建置：
 

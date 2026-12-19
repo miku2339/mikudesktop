@@ -205,7 +205,7 @@ const text = {
   comeOver: ['過來一下', 'Come over here', 'こっちに来て', '이리 와 줘', '过来一下'],
   character: ['角色模型', 'Character model', 'キャラクターモデル', '캐릭터 모델', '角色模型'],
   importTda: ['匯入 Tda 原始 ZIP', 'Import original Tda ZIP', 'Tda の元の ZIP を読み込む', 'Tda 원본 ZIP 가져오기', '导入 Tda 原始 ZIP'],
-  tdaHint: ['選擇作者原始的 Tda式デフォ服ミク_ver1.1.zip，並保留作者規約。', 'Choose the author’s original Tda式デフォ服ミク_ver1.1.zip and retain the author’s terms.', '作者配布の Tda式デフォ服ミク_ver1.1.zip を選び、利用規約を保持してください。', '제작자의 원본 Tda式デフォ服ミク_ver1.1.zip을 선택하고 이용 규약을 보관해 주세요.', '选择作者原始的 Tda式デフォ服ミク_ver1.1.zip，并保留作者规约。'],
+  tdaHint: ['預設顯示 2D 立繪。若要使用 3D 模型，請閱讀作者規約並匯入原始的 Tda式デフォ服ミク_ver1.1.zip。', 'A 2D portrait appears by default. To use the 3D model, read the author’s terms and import the original Tda式デフォ服ミク_ver1.1.zip.', '初期状態では 2D 立ち絵が表示されます。3D モデルを使用するには、作者の利用規約を読み、元の Tda式デフォ服ミク_ver1.1.zip を読み込んでください。', '기본으로 2D 일러스트가 표시됩니다. 3D 모델을 사용하려면 제작자의 이용 규약을 읽고 원본 Tda式デフォ服ミク_ver1.1.zip을 가져오세요.', '默认显示 2D 立绘。如需使用 3D 模型，请阅读作者规约并导入原始的 Tda式デフォ服ミク_ver1.1.zip。'],
   authorPage: ['作者下載頁', 'Author download page', '作者の配布ページ', '제작자 배포 페이지', '作者下载页'],
   weather: ['天氣與日照', 'Weather & daylight', '天気と日照', '날씨와 일조', '天气与日照'],
   latitude: ['緯度', 'Latitude', '緯度', '위도', '纬度'],

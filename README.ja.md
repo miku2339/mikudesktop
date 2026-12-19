@@ -8,7 +8,7 @@ macOS のデスクトップに住む初音ミク。動く東京の街並みを�
 
 ![夕暮れの渋谷スクランブル交差点の背景](Wallpaper/assets/scenes/shibuya-scramble-dusk.jpg)
 
-> **Windows プレビュー版：** [`windows` ブランチ](https://github.com/miku2339/miku_desktop/tree/windows) にデスクトップ操作バー、Ollama／任意のクラウドAI、チャット、手帳、ゲーム、アルバムを収録しています。[Windows ガイド](windows/README.md)（繁体字中国語）をご覧ください。Windows 11／RTX 3080 で操作バー・チャット・アルバム撮影を確認済みです。マイク・通話音声、Windows 10、異なるDPIの複数画面、NSISインストールは未検証です。以下はmacOS版の説明です。
+> **Windows プレビュー版：** [`windows` ブランチ](https://github.com/miku2339/mikudesktop/tree/windows) にデスクトップ操作バー、Ollama／任意のクラウドAI、チャット、手帳、ゲーム、アルバムを収録しています。[Windows ガイド](windows/README.md)（繁体字中国語）をご覧ください。Windows 11／RTX 3080 で操作バー・チャット・アルバム撮影を確認済みです。マイク・通話音声、Windows 10、異なるDPIの複数画面、NSISインストールは未検証です。以下はmacOS版の説明です。
 
 ## 特長
 
@@ -72,8 +72,8 @@ macOS のデスクトップに住む初音ミク。動く東京の街並みを�
 ## インストールとビルド
 
 ```sh
-git clone https://github.com/miku2339/miku_desktop.git
-cd miku_desktop
+git clone https://github.com/miku2339/mikudesktop.git
+cd mikudesktop
 ./scripts/install-app.sh
 ```
 
@@ -122,7 +122,7 @@ GitHub Release のタグは `v` と `Info.plist` のバージョン番号を組�
 2. **手帳 → 設定 → キャラクター** を開き、**Tda ZIP をインポート…** から ZIP を選択します。
 3. インポート後、デスクトップのキャラクターがすぐに Tda に切り替わります。モデルと作者の利用規約はこの Mac に保存され、App を更新しても引き継がれます。
 
-インポート前は同梱の Animasa モデルを使用します。公開パッケージには Tda モデルとテクスチャは含まれません。
+作者配布の元の ZIP から 3D モデルとテクスチャを読み込むまで、2D 立ち絵が表示されます。
 
 ソースコードからビルドする場合は、Python 3 でインポートしてからビルドすることもできます。
 

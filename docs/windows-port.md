@@ -95,7 +95,7 @@ oMLX 只能在 Apple Silicon 上跑，Windows 版預計使用 Ollama；以下連
 ## 4. 規則與限制（沿用 AGENTS.md）
 
 - GPT-SoVITS Miku 聲音只供擁有者使用：Windows 版公開建置**不得包含**任何語音模型、金鑰或語音素材，`voice-training/` 維持在 `.gitignore`。
-- 公開版不附 Tda 模型。使用者從作者原始 ZIP 私人匯入並保留規約後，程式自動優先選用本機 Tda；未匯入時使用 Animasa。
+- 公開版預設顯示 2D 立繪。使用者匯入作者原始 ZIP 後，程式自動載入本機 Tda 3D 模型，並保留作者規約。
 - 修改提示詞、主動說話、日記、小遊戲台詞時，對照 `docs/miku-persona.md`，兩個平台行為要一致。
 - 歌曲知識庫只放曲名、作者與來源連結。
 

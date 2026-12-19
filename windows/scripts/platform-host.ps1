@@ -188,17 +188,17 @@ function Get-Weather {
   return @{kind=$kind;intensity=$intensity;wind=$wind;cloud=$cloud;temperature=$data.current.temperature_2m;sunrise=$sun.sunrise;sunset=$sun.sunset;isLive=$true;source='Open-Meteo';latitude=$p.latitude;longitude=$p.longitude}
 }
 function Check-Update {
-  try {$release=Fetch-Json 'https://api.github.com/repos/miku2339/miku_desktop/releases/latest'}
+  try {$release=Fetch-Json 'https://api.github.com/repos/miku2339/mikudesktop/releases/latest'}
   catch {if($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404){return @{status='noRelease'}};throw}
   if($release.draft -or $release.prerelease){return @{status='noRelease'}}
   $tag=[string]$release.tag_name
   if($tag -notmatch '^v?\d+\.\d+\.\d+(\.\d+)?$'){throw 'Release version is invalid'}
   $page=[uri]$release.html_url
-  if($page.Scheme -ne 'https' -or $page.Host -ne 'github.com' -or !$page.IsDefaultPort -or $page.UserInfo -or $page.Query -or $page.Fragment -or $page.AbsolutePath -ne "/miku2339/miku_desktop/releases/tag/$tag"){throw 'Release page is outside the project repository'}
+  if($page.Scheme -ne 'https' -or $page.Host -ne 'github.com' -or !$page.IsDefaultPort -or $page.UserInfo -or $page.Query -or $page.Fragment -or $page.AbsolutePath -ne "/miku2339/mikudesktop/releases/tag/$tag"){throw 'Release page is outside the project repository'}
   $assets=@($release.assets | Where-Object {
     $_.state -eq 'uploaded' -and $_.size -gt 0 -and $_.name -match '(?i)^miku[ ._-]?desktop.*(windows.*\.(zip|exe|msi)|(x64|x86_64|arm64|aarch64).*\.(exe|msi))$' -and
     ([uri]$_.browser_download_url).Scheme -eq 'https' -and ([uri]$_.browser_download_url).Host -eq 'github.com' -and
-    ([uri]$_.browser_download_url).AbsolutePath.StartsWith("/miku2339/miku_desktop/releases/download/$tag/",[StringComparison]::Ordinal)
+    ([uri]$_.browser_download_url).AbsolutePath.StartsWith("/miku2339/mikudesktop/releases/download/$tag/",[StringComparison]::Ordinal)
   })
   if(!$assets.Count){return @{status='noRelease'}}
   $version=$tag.TrimStart('v')

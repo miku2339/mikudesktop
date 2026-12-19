@@ -6,7 +6,7 @@ if ($env:OS -ne 'Windows_NT') {
     throw 'Miku Desktop for Windows requires Windows 10 or 11.'
 }
 
-$repo = 'miku2339/miku_desktop'
+$repo = 'miku2339/mikudesktop'
 $installerName = 'MikuDesktop-Windows-x64-setup.exe'
 
 function Find-WindowsInstaller {

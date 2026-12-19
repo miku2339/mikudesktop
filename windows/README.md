@@ -9,17 +9,17 @@ Tauri 2 + WebView2 版本，與 macOS 共用 `Wallpaper/companion/` 的角色、
 Windows 10／11 x64 的正式安裝檔尚未發布。發布後，可直接在 PowerShell 貼上這一行安裝：
 
 ```powershell
-$p = "$env:TEMP\miku-$([guid]::NewGuid()).ps1"; try { Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://raw.githubusercontent.com/miku2339/miku_desktop/c1d83c78aab6123d099b99812883bf92b50d54e4/windows/scripts/install-app.ps1' -OutFile $p; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }
+$p = "$env:TEMP\miku-$([guid]::NewGuid()).ps1"; try { Invoke-WebRequest -UseBasicParsing -ErrorAction Stop 'https://raw.githubusercontent.com/miku2339/mikudesktop/refs/heads/windows/windows/scripts/install-app.ps1' -OutFile $p; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }
 ```
 
-若想先試用，登入 GitHub，在 [Windows 建置紀錄](https://github.com/miku2339/miku_desktop/actions/workflows/windows-build.yml) 開啟有下載檔案的成功建置，在 **Artifacts** 下載 `miku-desktop-windows-x64`。將 ZIP 全部解壓縮，開啟 `miku-desktop.exe` 即可。此預覽版使用 Animasa，下載檔案保留 3 天。
+若想先試用，登入 GitHub，在 [Windows 建置紀錄](https://github.com/miku2339/mikudesktop/actions/workflows/windows-build.yml?query=branch%3Awindows) 開啟有下載檔案的成功建置，在 **Artifacts** 下載 `miku-desktop-windows-x64`。將 ZIP 全部解壓縮，開啟 `miku-desktop.exe` 即可。下載檔案保留 3 天。
 
 ## 使用
 
 從托盤或桌面控制列開啟聊天、手帳、設定、相簿與歌曲知識。拖動控制列的 ♪ 可移動位置，重新開啟時會恢復。
 
 - **AI**：在設定選擇 Ollama 本機模型，預設端點 `http://127.0.0.1:11434/v1`；先在此電腦的 Ollama 下載模型，再重新整理模型清單。亦可設定相容 OpenAI API 的 HTTPS 雲端端點、模型與自己的金鑰。金鑰存於 Windows Credential Manager。
-- **角色**：設定中選取作者原始 `Tda式デフォ服ミク_ver1.1.zip`，經完整校驗後匯入 `%APPDATA%\MikuDesktop\CharacterModels\tda`，保留作者規約。已匯入時優先載入 Tda；公開套件只附 Animasa 備用角色。
+- **角色**：首次開啟顯示 2D 立繪。若要使用 3D 模型，在「設定 → 角色模型」按「作者下載頁」，閱讀作者規約後下載原始 `Tda式デフォ服ミク_ver1.1.zip`，再按「匯入 Tda 原始 ZIP」。App 驗證後將模型與規約匯入 `%APPDATA%\MikuDesktop\CharacterModels\tda`，並自動重新載入角色。
 - **動畫**：「正常播放動畫」只調整此 App，重新啟動後生效；不改動 Windows 的減少動畫設定。
 - **語音**：可使用此電腦已安裝的 Windows 語音，或使用者自備、位於 localhost 的相容 `/audio/speech` TTS。只有按下麥克風或開始通話才啟用辨識；停止或關閉通話視窗會結束收音。
 - **資料**：聊天記憶、關係、個人資料、日記、記事、相簿與收藏存於 `%APPDATA%\MikuDesktop`。停用記憶後的新對話與附件只留在記憶體；重設記憶需輸入 `RESET`，保留一份可還原備份。
@@ -37,14 +37,13 @@ $p = "$env:TEMP\miku-$([guid]::NewGuid()).ps1"; try { Invoke-WebRequest -UseBasi
 初次建置時，先下載 Windows 分支並進入專案資料夾：
 
 ```powershell
-git clone --branch windows --single-branch https://github.com/miku2339/miku_desktop.git
-cd .\miku_desktop
+git clone --branch windows --single-branch https://github.com/miku2339/mikudesktop.git
+cd .\mikudesktop
 ```
 
 在包含 `windows` 資料夾的專案根目錄執行：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File windows/scripts/fetch-model.ps1
 cd windows/src-tauri
 cargo test --locked --lib
 cargo build --locked
@@ -59,9 +58,9 @@ cargo install tauri-cli --version "^2" --locked
 cargo tauri build
 ```
 
-輸出位於 `target/release/bundle/nsis/`。公開資源清單只包含共用頁面、場景及 Animasa 模型；不包含 Tda、語音素材、金鑰或 `tts-connection.json`。目前未做程式碼簽章。
+輸出位於 `target/release/bundle/nsis/`。公開資源包含共用頁面、場景及 2D 立繪。3D 模型由使用者自行匯入。目前未做程式碼簽章。
 
-Mac 可進行跨平台型別檢查及 Rust 單元測試，需要 Homebrew `rustup`、`llvm`、Windows MSVC target，以及已下載的 Animasa 備用模型：
+Mac 可進行跨平台型別檢查及 Rust 單元測試，需要 Homebrew `rustup`、`llvm` 與 Windows MSVC target：
 
 ```bash
 export PATH="/opt/homebrew/opt/rustup/bin:/opt/homebrew/opt/llvm/bin:$PATH"

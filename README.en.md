@@ -8,7 +8,7 @@ Hatsune Miku, living on your macOS desktop. She walks around animated Tokyo stre
 
 ![The Shibuya scramble crossing at dusk](Wallpaper/assets/scenes/shibuya-scramble-dusk.jpg)
 
-> **Windows preview:** the [`windows` branch](https://github.com/miku2339/miku_desktop/tree/windows) includes the desktop control bar, Ollama / user-configured cloud AI, chat, notebook, games and album. See the [Windows guide](windows/README.md) (Traditional Chinese). Windows 11 / RTX 3080 desktop controls, chat and album capture have been checked; microphone / call audio, Windows 10, mixed-DPI monitors and NSIS installation remain unverified. The sections below describe the macOS app.
+> **Windows preview:** the [`windows` branch](https://github.com/miku2339/mikudesktop/tree/windows) includes the desktop control bar, Ollama / user-configured cloud AI, chat, notebook, games and album. See the [Windows guide](windows/README.md) (Traditional Chinese). Windows 11 / RTX 3080 desktop controls, chat and album capture have been checked; microphone / call audio, Windows 10, mixed-DPI monitors and NSIS installation remain unverified. The sections below describe the macOS app.
 
 ## Features
 
@@ -72,8 +72,8 @@ Separate floating **Chat / Notebook** buttons, menu bar controls under **♪**, 
 ## Install and build
 
 ```sh
-git clone https://github.com/miku2339/miku_desktop.git
-cd miku_desktop
+git clone https://github.com/miku2339/mikudesktop.git
+cd mikudesktop
 ./scripts/install-app.sh
 ```
 
@@ -122,7 +122,7 @@ The installer stores the classic outfit model by Tda / 金子卵黄 and its auth
 2. Open **Notebook → Settings → Character**, click **Import Tda ZIP…**, and select the archive.
 3. The desktop character switches to Tda immediately. The model and its authors' terms are stored on this Mac and retained when you update the app.
 
-The bundled Animasa model is used before import. Public packages do not include the Tda model or its textures.
+A 2D portrait appears until you import the 3D model and its textures from the author's original ZIP.
 
 When building from source, you can also import with Python 3 before building:
 
