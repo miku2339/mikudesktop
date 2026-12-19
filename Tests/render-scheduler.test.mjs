@@ -194,10 +194,10 @@ test('a newly active background immediately changes from a slow timer to animati
 
 test('invalid budgets cannot remove the frame-rate limit or bypass a pause', () => {
   const { scheduler } = harness();
-  assert.deepEqual(scheduler.setBudget({ fps: 1000, interactionFPS: 1000 }), { paused: false, fps: 30, interactionFPS: 30 });
-  assert.deepEqual(scheduler.setBudget({ fps: NaN, paused: true }), { paused: true, fps: 30, interactionFPS: 30 });
-  assert.deepEqual(scheduler.setBudget({ fps: -1, paused: 'false' }), { paused: true, fps: 30, interactionFPS: 30 });
-  assert.deepEqual(scheduler.setBudget(null), { paused: true, fps: 30, interactionFPS: 30 });
+  assert.deepEqual(scheduler.setBudget({ fps: 1000, interactionFPS: 1000 }), { paused: false, fps: 60, interactionFPS: 60 });
+  assert.deepEqual(scheduler.setBudget({ fps: NaN, paused: true }), { paused: true, fps: 60, interactionFPS: 60 });
+  assert.deepEqual(scheduler.setBudget({ fps: -1, paused: 'false' }), { paused: true, fps: 60, interactionFPS: 60 });
+  assert.deepEqual(scheduler.setBudget(null), { paused: true, fps: 60, interactionFPS: 60 });
 });
 
 for (const displayFPS of [60, 120]) {
@@ -491,4 +491,57 @@ test('the desktop budget releases an active interaction before suspending it', (
   context.document.hidden = false;
   context.startLoop();
   assert.equal(clock.events.size, 1);
+});
+
+for (const displayFPS of [60, 120]) {
+  test(`AC motion uses 60 fps on ${displayFPS} Hz then returns to idle cadence`, () => {
+    const { scheduler, clock, frames, desired } = harness(1000 / 60, displayFPS);
+    scheduler.setBudget({ fps: 30, interactionFPS: 60 });
+    scheduler.start();
+    for (const [active, expected] of [[false, 30], [true, 60], [false, 30]]) {
+      desired.active = active;
+      scheduler.refresh();
+      const start = frames.length;
+      clock.advance(3000);
+      assert.ok(Math.abs(frames.length - start - 3 * expected) <= 1);
+      assert.equal(clock.events.size, 1);
+    }
+  });
+}
+
+test('gesture, settling and gait use the interaction budget until the pose is still', () => {
+  const { context, state, reducedMotion } = companionHarness();
+  for (const behavior of ['idle', 'idle-reduced', 'sleeping', 'rest-standing', 'rest']) {
+    state.behavior = behavior;
+    assert.equal(context.renderInteractionActive(), false);
+  }
+  for (const behavior of ['interactive-headPat', 'interactive-held', 'interactive-landing', 'wave', 'walk', 'dance']) {
+    state.behavior = behavior;
+    assert.equal(context.renderInteractionActive(), true);
+  }
+  state.behavior = 'idle';
+  state.gaitActive = true;
+  assert.equal(context.renderInteractionActive(), true);
+  state.gaitActive = false;
+  state.motionTransition = {};
+  assert.equal(context.renderInteractionActive(), true);
+  reducedMotion.matches = true;
+  assert.equal(context.renderInteractionActive(), false);
+});
+
+test('only quiet sleep gets the breathing cadence, respecting touch, wake and reduced motion', () => {
+  const state = { behavior: 'sleeping', sleepMoving: false };
+  const sleepState = { phase: 'lying' };
+  const reducedMotion = { matches: false };
+  const context = vm.createContext({ state, sleepState, reducedMotion, showsCharacter: true, currentElapsed: () => 0, FPS_CAP: 60 });
+  vm.runInContext(companionSection('function renderInteractionActive()', '// Opt-in, bounded sample'), context);
+  assert.equal(context.frameInterval(), 1000 / 15);
+  state.sleepMoving = true;
+  assert.equal(context.renderInteractionActive(), true);
+  assert.equal(context.frameInterval(), 1000 / 60);
+  state.sleepMoving = false;
+  sleepState.phase = 'brightening';
+  assert.equal(context.frameInterval(), 1000 / 60);
+  reducedMotion.matches = true;
+  assert.equal(context.frameInterval(), 1000);
 });

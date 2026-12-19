@@ -1,4 +1,4 @@
-const MAX_FPS = 30;
+const MAX_FPS = 60;
 const FRAME_LEAD_MS = 1000 / 60;
 
 /** Sleep until near the next drawing deadline, then align drawing with the display. */
@@ -14,8 +14,8 @@ export function createRenderScheduler({
 }) {
   let running = false;
   let paused = false;
-  let fps = MAX_FPS;
-  let interactionFPS = MAX_FPS;
+  let fps = 30;
+  let interactionFPS = 30;
   let raf = null;
   let timer = null;
   let deadline = 0;

@@ -287,6 +287,7 @@ final class FakeVoiceReplyOutput {
     var stops = 0
     var completions: [@MainActor (Bool) -> Void] = []
     var supportsPCM = false
+    var energy: (() -> Double)?
     var pcmStarts = 0
     var pcmPackets = 0
     var pcmBytes = 0
@@ -318,7 +319,8 @@ final class FakeVoiceReplyOutput {
                     if holdPCMAppend { try await withCheckedThrowingContinuation { pcmAppendWaiter = $0 } }
                 },
                 finish: { [unowned self] in pcmFinished = true }
-            ) : nil
+            ) : nil,
+            energy: energy
         )
     }
 
@@ -334,13 +336,14 @@ enum PCMReplyChecks {
         var count = 0
         func check(_ condition: Bool, _ message: String) { expect(condition, message); count += 1 }
         guard let port = ProcessInfo.processInfo.environment["MIKU_FAKE_TTS_PORT"] else { return 0 }
-        func fixture(_ model: String) -> (MikuSpeech, FakeVoiceReplyOutput, UserDefaults, String) {
+        func fixture(_ model: String, energy: (() -> Double)? = nil) -> (MikuSpeech, FakeVoiceReplyOutput, UserDefaults, String) {
             let suite = "com.qimake.MikuDesktop.pcm-reply-tests.\(UUID())"
             let defaults = UserDefaults(suiteName: suite)!
             defaults.set(true, forKey: "speechEnabled")
             defaults.set("http://127.0.0.1:\(port)/v1", forKey: "speechLocalEndpoint")
             defaults.set(model, forKey: "speechLocalModel")
             let output = FakeVoiceReplyOutput(); output.supportsPCM = true
+            output.energy = energy
             return (MikuSpeech(defaults: defaults, voiceReplyOutput: output.driver), output, defaults, suite)
         }
         func spin(_ condition: () -> Bool, timeout: TimeInterval = 4) {
@@ -355,18 +358,30 @@ enum PCMReplyChecks {
             events.filter { $0 == .ended || $0 == .failed || $0 == .interrupted }
         }
         do {
-            let (speech, output, defaults, suite) = fixture("pcm-reply")
+            let (speech, output, defaults, suite) = fixture("pcm-reply", energy: { 0.6 })
             defer { speech.stop(); defaults.removePersistentDomain(forName: suite) }
             var events: [MikuSpeech.PlaybackEvent] = []; var heard: [String] = []
             speech.onPlayback = { events.append($0) }; speech.onVoiceSegmentFinished = { heard.append($0) }
+            var metered = false
+            var levels: [Double] = []
+            speech.onMouthPlayback = { _, usesEnergy in metered = usesEnergy }
+            speech.onMouthEnergy = { levels.append($0) }
             let token = speech.beginVoiceReply(style: .happy)!
             speech.appendVoiceReply("An incremental sentence.", token: token); speech.finishVoiceReply(token: token)
             spin({ output.pcmPackets > 0 })
             check(output.pcmStarts == 1 && output.starts == 0, "宣告PCM能力時使用共享stream driver，不用整段WAV")
             check(events == [.streamingStarted(text: "An incremental sentence.")], "首塊實播才開始嘴形，不宣告虛構總時長")
             check(!output.pcmFinished && heard.isEmpty, "未收end就開始播放，但不能記成整句聽過")
-            output.pcmActivity?(false); output.pcmActivity?(true)
+            spin({ !levels.isEmpty })
+            check(metered && levels.first == 0.6, "串流開始時送出播放器量測的音量")
+            output.pcmActivity?(false)
+            let paused = levels.count
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            check(levels.count == paused, "串流等候新音訊時停止送出音量")
+            output.pcmActivity?(true)
             check(events.suffix(2) == [.streamingStopped, .streamingStarted(text: "An incremental sentence.")], "網路underflow暫停嘴形，新音訊到達再啟動")
+            spin({ levels.count > paused })
+            check(metered && levels.count > paused, "串流恢復後繼續送出音量")
             spin({ output.pcmFinished })
             check(output.pcmBytes == 8_000 && terminal(events).isEmpty && heard.isEmpty,
                   "合法end只結束網路，仍等待真正播完")
@@ -376,9 +391,11 @@ enum PCMReplyChecks {
             output.pcmCompletion?(true)
             spin({ terminal(events) == [.ended] })
             check(heard == ["An incremental sentence."] && terminal(events) == [.ended], "最後buffer實播完成才記整句與整輪結束")
+            let ended = levels.count
             output.pcmCompletion?(true)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             check(heard.count == 1 && terminal(events) == [.ended], "PCM完成回調重複不會重複記憶或結束")
+            check(levels.count == ended, "完播後不再送出音量")
         }
         for model in ["pcm-no-stream", "pcm-wrong-model", "voice-reply-legacy-style"] {
             let (speech, output, defaults, suite) = fixture(model)

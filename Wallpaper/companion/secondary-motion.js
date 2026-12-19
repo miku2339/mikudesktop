@@ -53,6 +53,11 @@ export function createSecondaryMotion({ bones, chains = findChains(bones) } = {}
       return Array.from({ length: moving }, (_, index) => (index + 1) / total);
     })()
   }));
+  // Pose transitions must sample the underlying pose, before inertia is added.
+  const baseRotations = new Map();
+  for (const chain of chains) {
+    for (const bone of chain.bones.slice(1)) baseRotations.set(bone, bone.quaternion.clone());
+  }
   const skirtCenter = new THREE.Vector3();
   const root = new THREE.Vector3();
   const outward = new THREE.Vector3();
@@ -87,6 +92,7 @@ export function createSecondaryMotion({ bones, chains = findChains(bones) } = {}
   /** Call once per frame after the body is posed; `delta` is the animation time step in seconds. */
   function apply(model, delta) {
     if (!states.length) return;
+    for (const [bone, base] of baseRotations) base.copy(bone.quaternion);
     model.updateMatrixWorld(true);
     const skirts = states.filter(state => state.kind === 'skirt');
     if (skirts.length) {
@@ -151,5 +157,5 @@ export function createSecondaryMotion({ bones, chains = findChains(bones) } = {}
     return states.map(state => ({ kind: state.kind, bones: state.bones.length, offset: state.offset.toArray() }));
   }
 
-  return { apply, reset, status, chainCount: states.length };
+  return { apply, reset, status, baseRotation: bone => baseRotations.get(bone) ?? bone.quaternion, chainCount: states.length };
 }

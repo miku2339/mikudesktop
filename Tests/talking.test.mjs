@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_VOICE_SECONDS, shouldFallBack, streamTalk, talkFrame, textTalk, voiceTalk } from '../Wallpaper/companion/talking.js';
+import { MAX_VOICE_SECONDS, shouldFallBack, streamTalk, talkFrame, textTalk, updateVoiceEnergy, voiceTalk } from '../Wallpaper/companion/talking.js';
 
 test('a stream has no assumed utterance duration and stays active while audio arrives', () => {
   const talk = streamTalk('你好', 10);
@@ -62,4 +62,35 @@ test('a quick voice failure falls back to text timing, a late one does not', () 
   assert.equal(shouldFallBack(pending, 11), true);
   assert.equal(shouldFallBack(pending, 20), false);
   assert.equal(shouldFallBack(null, 11), false);
+});
+
+test('metered audio waits for sound, opens with energy and closes through a pause', () => {
+  const talk = voiceTalk('あ、い。', 10, 4, true);
+  const closed = { vowel: null, open: 0 };
+  assert.deepEqual(talkFrame(talk, 10.15), closed);
+  assert.equal(updateVoiceEnergy(talk, 0.35, 10.2), true);
+  const quiet = talkFrame(talk, 10.23);
+  assert.equal(quiet.vowel, 'あ');
+  updateVoiceEnergy(talk, 0.48, 10.24);
+  assert.ok(talkFrame(talk, 10.27).open > quiet.open);
+
+  updateVoiceEnergy(talk, 0, 10.28);
+  updateVoiceEnergy(talk, 0, 10.32);
+  assert.deepEqual(talkFrame(talk, 10.45), closed);
+  updateVoiceEnergy(talk, 0.7, 10.48);
+  assert.equal(talkFrame(talk, 10.51).vowel, 'い');
+});
+
+test('metered streaming follows syllable onsets and closes when updates stop', () => {
+  const talk = streamTalk('aiueo', 0, true);
+  updateVoiceEnergy(talk, 0.3, 0.1);
+  updateVoiceEnergy(talk, 0.32, 0.17);
+  assert.equal(talkFrame(talk, 0.18).vowel, 'あ');
+  updateVoiceEnergy(talk, 0.8, 0.2);
+  assert.equal(talkFrame(talk, 0.24).vowel, 'い');
+  assert.deepEqual(talkFrame(talk, 0.5), { vowel: null, open: 0 });
+  assert.equal(updateVoiceEnergy(talk, NaN, 0.6), false);
+  assert.equal(updateVoiceEnergy(talk, 0.7, 0.19), false);
+  assert.equal(updateVoiceEnergy(talk, 0.7, talk.end + 0.01), false);
+  assert.equal(updateVoiceEnergy(textTalk('Hi', 0), 0.8, 0.2), false);
 });

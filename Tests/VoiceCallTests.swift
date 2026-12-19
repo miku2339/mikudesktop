@@ -379,6 +379,17 @@ struct VoiceCallTests {
             let converted = try VoiceCallWAV.convert(decoded, to: AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!)
             check(converted.frameLength > 0 && converted.format.sampleRate == 48_000, "播放取樣率轉換不落盤")
         }
+        let meterFormat = AVAudioFormat(standardFormatWithSampleRate: 8_000, channels: 1)!
+        let meterBuffer = AVAudioPCMBuffer(pcmFormat: meterFormat, frameCapacity: 1_200)!
+        meterBuffer.frameLength = 1_200
+        for frame in 0..<1_200 {
+            meterBuffer.floatChannelData![0][frame] = frame < 400 ? 0 : (frame < 800 ? 0.025 : 0.25)
+        }
+        let quiet = SpeechPlaybackEnergy.level(in: meterBuffer, at: 600)
+        let loud = SpeechPlaybackEnergy.level(in: meterBuffer, at: 1_000)
+        check(quiet > 0 && loud > quiet && loud <= 1, "嘴形音量取播放位置附近的訊號並保留音量差")
+        check(SpeechPlaybackEnergy.level(in: meterBuffer, at: 200) == 0, "PCM停頓輸出零音量")
+        check(SpeechPlaybackEnergy.level(in: meterBuffer, at: 1_200) == 0, "播放結束不讀取緩衝外的樣本")
         for data in [Data(), Data("not a wav".utf8), wav(bits: 16).dropLast(1), wav(bits: 8)] {
             do { _ = try VoiceCallWAV.decode(Data(data)); check(false, "非法WAV應拒絕") }
             catch { check(true, "非法WAV拒絕") }

@@ -485,3 +485,22 @@ test('a final bubble never re-arms text mouth timing after streamed audio', () =
     assert.equal(harness.state.streamingVoice, false);
   }
 });
+
+test('the native meter drives both players and ignores late samples after stop', () => {
+  for (const method of ['startVoice', 'startVoiceStream']) {
+    const h = createHarness();
+    assert.equal(h.api[method]({ text: 'あい', duration: 3, metered: true }), true);
+    assert.equal(h.api.setVoiceEnergy({ level: 0.9 }), true);
+    h.setElapsed(0.04);
+    h.talking.applyTalking(0.04);
+    assert.ok(!mouthIsClosed(h.influences));
+    // The body animation is still yawning when the speaker pauses.
+    h.influences[h.state.morphs['あ']] = 0.85;
+    h.influences[h.state.morphs['お']] = 0.3;
+    h.setElapsed(0.25);
+    h.talking.applyTalking(0.25);
+    assert.ok(mouthIsClosed(h.influences));
+    h.api.stopVoice();
+    assert.equal(h.api.setVoiceEnergy({ level: 1 }), false);
+  }
+});

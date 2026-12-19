@@ -266,15 +266,34 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
     }
 
     var onPlayback: ((PlaybackEvent) -> Void)?
+    var onMouthPlayback: ((PlaybackEvent, Bool) -> Void)?
+    var onMouthEnergy: ((Double) -> Void)?
     enum PlaybackSource: Equatable { case standard, voiceCall }
     var onPlaybackWithSource: ((PlaybackEvent, PlaybackSource) -> Void)?
     var onVoiceSegmentFinished: ((String) -> Void)?
     private var playbackSource: PlaybackSource = .standard
 
-    private func emitPlayback(_ event: PlaybackEvent, source: PlaybackSource? = nil) {
+    private func emitPlayback(_ event: PlaybackEvent, source: PlaybackSource? = nil, metered: Bool = false) {
         let origin = source ?? playbackSource
+        onMouthPlayback?(event, metered)
         onPlayback?(event)
         onPlaybackWithSource?(event, origin)
+    }
+
+    private func startMouthMeter(_ read: (() -> Double)?) {
+        stopMouthMeter()
+        guard let read, onMouthEnergy != nil else { return }
+        mouthMeterTask = Task { [weak self] in
+            while !Task.isCancelled, let report = self?.onMouthEnergy {
+                report(read())
+                try? await Task.sleep(nanoseconds: 33_333_333)
+            }
+        }
+    }
+
+    private func stopMouthMeter() {
+        mouthMeterTask?.cancel()
+        mouthMeterTask = nil
     }
 
     /// One line per retry or failure for diagnostics.log: what went wrong, the language, how
@@ -326,6 +345,7 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
         var play: (Data, @escaping @MainActor (Bool) -> Void) throws -> TimeInterval
         var stop: () -> Void
         var pcm: PCMDriver? = nil
+        var energy: (() -> Double)? = nil
     }
 
     private struct VoiceReplySegment {
@@ -368,6 +388,7 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
     private let session: URLSession
     private let generationSession: URLSession
     private var audioPlayer: AVAudioPlayer?
+    private var mouthMeterTask: Task<Void, Never>?
     private var operationTask: Task<Void, Never>?
     private var generation = UUID()
     private let voiceReplyOutput: VoiceReplyOutput
@@ -391,7 +412,8 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
                 begin: { try VoiceCallAudio.shared.beginPCMStream(sampleRate: $0, onActivity: $1, completion: $2) },
                 append: { try await VoiceCallAudio.shared.appendPCMStream($0) },
                 finish: { try await VoiceCallAudio.shared.finishPCMStream() }
-            )
+            ),
+            energy: { VoiceCallAudio.shared.playbackEnergy() }
         )
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? false
         language = Language(rawValue: defaults.string(forKey: Self.languageKey) ?? "") ?? .automatic
@@ -582,7 +604,9 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
                 guard voiceReply?.token == token, generation == token else { return }
                 setState(busy: true, key: "speechSpeaking")
                 guard voiceReply?.token == token, generation == token else { return }
-                emitPlayback(.started(text: segment.text, duration: duration), source: .voiceCall)
+                startMouthMeter(voiceReplyOutput.energy)
+                emitPlayback(.started(text: segment.text, duration: duration), source: .voiceCall,
+                             metered: voiceReplyOutput.energy != nil)
             } catch {
                 failVoiceReply(token: token, error: error)
                 return
@@ -618,11 +642,13 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
 
     private func voiceReplyPlaybackFinished(_ success: Bool, token: UUID, playback: UUID) {
         guard let reply = voiceReply, reply.token == token, reply.playing == playback, generation == token else { return }
+        stopMouthMeter()
         guard !reply.streaming || reply.streamEndReceived else {
             failVoiceReply(token: token, error: SpeechError.invalidAudio)
             return
         }
         let text = reply.playingText
+        if !reply.streaming, voiceReplyOutput.energy != nil { onMouthEnergy?(0) }
         reply.playing = nil
         reply.playingText = nil
         reply.streaming = false
@@ -648,6 +674,7 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
     }
 
     private func clearVoiceReply() {
+        stopMouthMeter()
         let waiter = voiceReply?.playbackWaiter
         voiceReply?.playbackWaiter = nil
         voiceReply = nil
@@ -749,8 +776,13 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
                         if active {
                             self.setState(busy: true, key: "speechSpeaking")
                             guard self.voiceReply?.token == token, self.generation == token else { return }
-                            self.emitPlayback(.streamingStarted(text: segment.text), source: .voiceCall)
-                        } else { self.emitPlayback(.streamingStopped, source: .voiceCall) }
+                            self.startMouthMeter(self.voiceReplyOutput.energy)
+                            self.emitPlayback(.streamingStarted(text: segment.text), source: .voiceCall,
+                                              metered: self.voiceReplyOutput.energy != nil)
+                        } else {
+                            self.stopMouthMeter()
+                            self.emitPlayback(.streamingStopped, source: .voiceCall)
+                        }
                     }, { [weak self] success in
                         Task { @MainActor in self?.voiceReplyPlaybackFinished(success, token: token, playback: playback) }
                     })
@@ -1036,6 +1068,7 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
 
     private func cancelCurrentPlayback() {
         generation = UUID()
+        stopMouthMeter()
         let hadVoiceReply = voiceReply != nil
         if hadVoiceReply { clearVoiceReply() }
         let wasGeneratingCall = operationTask != nil && playbackSource == .voiceCall
@@ -1089,15 +1122,24 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
             throw SpeechError.invalidAudio
         }
         player.delegate = self
+        player.isMeteringEnabled = true
         guard player.prepareToPlay(), player.play() else { throw SpeechError.invalidAudio }
         audioPlayer = player
         operationTask = nil
         setState(busy: true, key: "speechSpeaking")
-        emitPlayback(.started(text: text, duration: player.duration))
+        guard audioPlayer === player else { return }
+        startMouthMeter { [weak player] in
+            guard let player, player.isPlaying else { return 0 }
+            player.updateMeters()
+            let decibels = (0..<player.numberOfChannels).map { Double(player.averagePower(forChannel: $0)) }.max()
+            return SpeechPlaybackEnergy.level(decibels: decibels ?? -.infinity)
+        }
+        emitPlayback(.started(text: text, duration: player.duration), metered: true)
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         guard player === audioPlayer else { return }
+        stopMouthMeter()
         audioPlayer = nil
         emitPlayback(flag ? .ended : .failed)
         if flag {
@@ -1109,6 +1151,7 @@ final class MikuSpeech: NSObject, AVAudioPlayerDelegate {
 
     func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
         guard player === audioPlayer else { return }
+        stopMouthMeter()
         audioPlayer = nil
         emitPlayback(.failed)
         setState(busy: false, error: SpeechError.invalidAudio)

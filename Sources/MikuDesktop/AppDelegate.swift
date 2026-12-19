@@ -31,8 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
         appUpdates.start()
 
-        MikuSpeech.shared.onPlayback = { [weak self] event in
-            self?.wallpaperController?.speechPlayback(event)
+        MikuSpeech.shared.onMouthPlayback = { [weak self] event, metered in
+            self?.wallpaperController?.speechPlayback(event, metered: metered)
+        }
+        MikuSpeech.shared.onMouthEnergy = { [weak self] level in
+            self?.wallpaperController?.speechEnergy(level)
         }
         MikuSpeech.shared.onVoiceSegmentFinished = { [weak self] text in
             self?.chatController?.receiveVoiceSegmentFinished(text)

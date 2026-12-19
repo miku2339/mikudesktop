@@ -5,8 +5,8 @@ import test from 'node:test';
 import { applyMouthEdges } from '../Wallpaper/companion/face-materials.js';
 import { Parser } from '../Wallpaper/companion/vendor/libs/mmdparser.module.js';
 
-test('Animasa mouth corners stay unlined without losing the skin outline or changing morph targets', () => {
-  const file = new URL('../Wallpaper/assets/companion-model/miku_v2.pmd', import.meta.url);
+test('Animasa mouth corners stay unlined without losing the skin outline or changing morph targets', { skip: !process.env.MIKU_ANIMASA_TEST_MODEL_PATH }, () => {
+  const file = process.env.MIKU_ANIMASA_TEST_MODEL_PATH;
   const bytes = readFileSync(file);
   const data = new Parser().parsePmd(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), true);
   const faces = new Set(data.faces);

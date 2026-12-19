@@ -469,6 +469,62 @@ test('stopping steps both feet home before IK weight fades', () => {
   assert.ok(fadingFrames > 3);
 });
 
+test('weight follows the planted side during walking and passes to the other foot during a stop', () => {
+  const sides = ['左', '右'];
+  for (const direction of [1, -1]) {
+    const rig = loadLegRig();
+    const walking = createWalking(rig);
+    const center = rig.bones.get('センター');
+    const destinationX = direction * 9.744;
+    let rootX = 0;
+    const advance = requested => {
+      resetRig(rig.restPose);
+      rig.model.position.x = rootX;
+      const pose = walking.update({ walking: requested, rootX, destinationX, delta: 1 / 60, continuous: true });
+      rig.model.rotation.y = direction * 1.22 * pose.turn;
+      center.position.x += 0.3 * pose.support;
+      center.position.y -= 0.2 * pose.contact;
+      walking.solve();
+      return { pose, feet: walking.status().feet };
+    };
+
+    const supportsDuringWalk = new Set();
+    let current;
+    for (let frame = 0; frame <= 50; frame++) {
+      rootX = direction * frame * 0.065;
+      current = advance(true);
+      const swinging = sides.find(side => current.feet[side].swing > 0.3 && current.feet[side].swing < 0.7);
+      if (current.pose.weight < 1 || !swinging) continue;
+      assert.ok(current.pose.support * (swinging === '右' ? 1 : -1) > 0.35);
+      supportsDuringWalk.add(Math.sign(current.pose.support));
+    }
+    assert.equal(supportsDuringWalk.size, 2);
+
+    const firstStop = advance(false);
+    assert.ok(Math.abs(firstStop.pose.support - current.pose.support) < 0.22, 'the first settling frame preserves the walk pose');
+    const supportsDuringStop = new Set();
+    let sawContact = false;
+    for (let frame = 0; frame < 100; frame++) {
+      const settled = advance(false);
+      const supporting = sides.find(side => {
+        const other = side === '左' ? '右' : '左';
+        return settled.feet[side].planted && settled.feet[other].swing > 0.3 && settled.feet[other].swing < 0.7;
+      });
+      if (supporting && Math.abs(settled.pose.support) > 0.2) {
+        assert.equal(Math.sign(settled.pose.support), supporting === '左' ? 1 : -1);
+        supportsDuringStop.add(supporting);
+      }
+      sawContact ||= settled.pose.contact > 0.3;
+      current = settled;
+    }
+    assert.deepEqual(supportsDuringStop, new Set(sides));
+    assert.ok(sawContact, 'the closing steps cushion contact with the ground');
+    assert.equal(current.pose.support, 0);
+    assert.equal(current.pose.contact, 0);
+    assert.equal(current.pose.active, false);
+  }
+});
+
 test('hand leading keeps stepping as the pointer moves and settles both feet after release', () => {
   const sides = ['左', '右'];
   for (const direction of [1, -1]) {

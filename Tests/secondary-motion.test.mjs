@@ -99,3 +99,21 @@ test('the swing is capped however hard she is flung', () => {
   const angle = end.sub(root).normalize().angleTo(hang);
   assert.ok(angle <= 0.42 + 1e-3, `tail angle ${angle}`);
 });
+
+test('an interrupted pose captures hair before follow-through so inertia is applied only once', () => {
+  const { model, bones, resetPose } = rig();
+  const motion = createSecondaryMotion({ bones });
+  motion.apply(model, 1 / 30);
+  resetPose();
+  const hair = bones.get('左髪２');
+  hair.rotation.z = 0.085;
+  const base = hair.quaternion.clone();
+  model.position.x += 0.28;
+  motion.apply(model, 1 / 30);
+  const rendered = hair.quaternion.clone();
+  assert.ok(base.angleTo(rendered) > 0.001);
+  for (const bone of bones.values()) bone.quaternion.copy(motion.baseRotation(bone));
+  assert.ok(hair.quaternion.angleTo(base) < 1e-6);
+  motion.apply(model, 0);
+  assert.ok(hair.quaternion.angleTo(rendered) < 1e-6);
+});

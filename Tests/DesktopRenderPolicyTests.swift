@@ -12,8 +12,9 @@ struct DesktopRenderPolicyTests {
         func budget(_ lowPower: Bool = false, _ thermal: ProcessInfo.ThermalState = .nominal) -> DesktopRenderPolicy.Budget {
             policy.budget(mode: .automatic, onBattery: false, systemLowPower: lowPower, thermal: thermal)
         }
-        check(budget() == .init(paused: false, fps: 30, interactionFPS: 30), "normal use keeps smooth animation")
+        check(budget() == .init(paused: false, fps: 30, interactionFPS: 60), "normal use keeps smooth animation")
         check(budget(false, .fair).fps == 30, "fair thermal state keeps the normal budget")
+        check(budget(false, .fair).interactionFPS == 30, "thermal pressure disables high-rate interaction")
         check(budget(true).fps == 24, "system Low Power Mode uses the 24 fps budget")
         check(budget(false, .serious).fps == 15, "serious thermal pressure limits animation")
         check(budget(false, .critical).fps == 10, "critical thermal pressure uses the smallest budget")
@@ -21,7 +22,7 @@ struct DesktopRenderPolicyTests {
 
         for mode in [DesktopRenderPolicy.Mode.automatic, .standard, .lowPower] {
             for onBattery in [false, true] {
-                let expected = mode == .lowPower ? 15 : (mode == .automatic && onBattery ? 24 : 30)
+                let expected = mode == .lowPower ? 15 : (mode == .automatic ? (onBattery ? 24 : 30) : (onBattery ? 30 : 60))
                 check(policy.budget(mode: mode, onBattery: onBattery, systemLowPower: false, thermal: .nominal).fps == expected,
                       "each energy mode chooses its AC and battery frame budget")
                 check(policy.budget(mode: mode, onBattery: onBattery, systemLowPower: true, thermal: .nominal).fps == min(expected, 24),
@@ -31,8 +32,8 @@ struct DesktopRenderPolicyTests {
                 check(policy.budget(mode: mode, onBattery: onBattery, systemLowPower: true, thermal: .critical).fps == 10,
                       "critical thermal pressure is the strictest frame budget")
                 for systemLowPower in [false, true] {
-                    check(policy.budget(mode: mode, onBattery: onBattery, systemLowPower: systemLowPower, thermal: .nominal).interactionFPS == (mode == .lowPower ? 15 : 30),
-                          "dragging and talking retain 30 fps while respecting the manual low-power cap")
+                    check(policy.budget(mode: mode, onBattery: onBattery, systemLowPower: systemLowPower, thermal: .nominal).interactionFPS == (mode == .lowPower ? 15 : (onBattery || systemLowPower ? 30 : 60)),
+                          "only cool, plugged-in Macs use high-rate interaction")
                     check(policy.budget(mode: mode, onBattery: onBattery, systemLowPower: systemLowPower, thermal: .serious).interactionFPS == 15,
                           "interaction cannot bypass serious thermal pressure")
                     check(policy.budget(mode: mode, onBattery: onBattery, systemLowPower: systemLowPower, thermal: .critical).interactionFPS == 10,
@@ -77,7 +78,7 @@ struct DesktopRenderPolicyTests {
         policy.receive(.sessionActive)
         check(budget().paused, "an active-session event cannot override system sleep")
         policy.receive(.systemWake)
-        check(budget() == .init(paused: false, fps: 30, interactionFPS: 30), "all awake conditions restore the normal budget")
+        check(budget() == .init(paused: false, fps: 30, interactionFPS: 60), "all awake conditions restore the normal budget")
 
         for near in [false, true] {
             for dragging in [false, true] {
@@ -96,7 +97,7 @@ struct DesktopRenderPolicyTests {
         check(near == 1.0 / 30.0, "nearby cursors retain the interactive rate")
         check(drag == near, "dragging remains responsive outside the character bounds")
         check(budget().payload["paused"] as? Bool == false && budget().payload["fps"] as? Int == 30
-              && budget().payload["interactionFPS"] as? Int == 30,
+              && budget().payload["interactionFPS"] as? Int == 60,
               "the page receives a Boolean pause and numeric idle and interaction budgets")
         print("DesktopRenderPolicy: \(checks) checks passed")
     }

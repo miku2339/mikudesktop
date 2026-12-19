@@ -20,7 +20,8 @@ test('grab keeps its initial height until the pointer moves and preserves the gr
     phase: 'held',
     height: 0,
     velocity: 0,
-    sway: 0
+    sway: 0,
+    airborne: 0
   });
 
   carry.update({ time: 0.1 });
@@ -94,7 +95,8 @@ test('fall never crosses the ground and landing settles after cushioning', () =>
     phase: 'idle',
     height: 0,
     velocity: 0,
-    sway: 0
+    sway: 0,
+    airborne: 0
   });
 });
 
@@ -131,6 +133,78 @@ test('quick pointer movement produces a bounded throw without a release pop', ()
 
   const next = carry.update({ time: 0.12 });
   assert.ok(next.height - released.height < 0.8);
+});
+
+test('little releases cushion briefly and taller drops keep a deeper landing across frame rates', () => {
+  function drop(height, fps) {
+    const carry = createCarry();
+    carry.begin({ pointerY: 0, time: 0 });
+    carry.move({ pointerY: height, time: 0 });
+    stepFor(carry, { from: 0, seconds: 1, fps });
+    carry.release({ time: 1 });
+
+    let impact = null;
+    let peakCompression = 0;
+    let previous = carry.status();
+    for (let frame = 1; frame <= 2 * fps; frame++) {
+      const pose = carry.update({ time: 1 + frame / fps });
+      if (pose.impact) {
+        assert.equal(impact, null, 'emit a single contact impulse');
+        impact = pose;
+        assert.equal(pose.height, 0);
+        assert.ok(Math.abs(pose.sway - previous.sway) < 0.2, 'the body keeps its swing through contact');
+      }
+      peakCompression = Math.max(peakCompression, pose.compression ?? 0);
+      previous = pose;
+    }
+    assert.equal(carry.status().phase, 'idle');
+    return { impact, peakCompression };
+  }
+
+  const gentle = drop(0.1, 60);
+  const hard = drop(5, 60);
+  const hardAt30 = drop(5, 30);
+  const hardAt120 = drop(5, 120);
+  assert.ok(gentle.peakCompression > 0 && gentle.peakCompression < 0.2);
+  assert.ok(hard.peakCompression > 0.8);
+  assert.ok(hard.impact.landingDuration > gentle.impact.landingDuration + 0.15);
+  assert.ok(hard.impact.airborne > 0.1, 'legs keep some of their airborne pose at contact');
+  assert.ok(Math.abs(hardAt30.impact.impact - hardAt120.impact.impact) < 0.005);
+  assert.ok(Math.abs(hardAt30.impact.landingDuration - hardAt120.impact.landingDuration) < 0.005);
+});
+
+test('reversing the pointer keeps momentum briefly and carries the lean through release', () => {
+  const carry = createCarry();
+  carry.begin({ pointerY: 0, time: 0 });
+  carry.move({ pointerY: 3, time: 0 });
+  const lifting = carry.update({ time: 0.06 });
+  assert.ok(lifting.velocity > 0 && lifting.sway > 0);
+
+  const reversed = carry.move({ pointerY: 0.2, time: 0.06 });
+  assert.equal(reversed.height, lifting.height);
+  assert.equal(reversed.sway, lifting.sway);
+  assert.ok(carry.update({ time: 0.075 }).sway > 0);
+  const lowering = carry.update({ time: 0.15 });
+  assert.ok(lowering.velocity < 0);
+  assert.ok(lowering.sway < 0);
+
+  const released = carry.release({ time: 0.15 });
+  assert.equal(released.height, lowering.height);
+  assert.equal(released.sway, lowering.sway);
+});
+
+test('a quick upward release at the ceiling stays capped even between held updates', () => {
+  const carry = createCarry({ maxHeight: 1 });
+  carry.begin({ pointerY: 0, time: 0 });
+  carry.move({ pointerY: 0.9, time: 0.1 });
+  stepFor(carry, { from: 0.1, seconds: 0.5, fps: 60 });
+  carry.move({ pointerY: 3, time: 0.61 });
+  const released = carry.release({ time: 0.61 });
+  assert.ok(released.velocity > 0);
+  for (let frame = 1; frame <= 60; frame++) {
+    assert.ok(carry.update({ time: 0.61 + frame / 60 }).height <= 1);
+  }
+  assert.equal(carry.status().phase, 'idle');
 });
 
 test('reset and reduced motion cancel carry immediately', () => {

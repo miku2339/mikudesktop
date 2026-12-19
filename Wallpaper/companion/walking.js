@@ -32,6 +32,10 @@ function footSample(u, side) {
   };
 }
 
+function sideWeight(side) {
+  return side === '左' ? 1 : -1;
+}
+
 function setWorldQuaternion(bone, desired, parentQuaternion, inverseParent) {
   if (bone.parent) bone.parent.getWorldQuaternion(parentQuaternion);
   else parentQuaternion.identity();
@@ -81,7 +85,7 @@ export function createWalking({ model, bones, restPose }) {
   let recovery = null;
   let initializedFeet = false;
   let lastRootX = null;
-  let lastPose = { active: false, weight: 0, direction: 1, turn: 0, stride: 0 };
+  let lastPose = { active: false, weight: 0, direction: 1, turn: 0, stride: 0, support: 0, contact: 0 };
 
   const hipPosition = new THREE.Vector3();
   const kneePosition = new THREE.Vector3();
@@ -174,7 +178,7 @@ export function createWalking({ model, bones, restPose }) {
           const fartherDistance = Math.abs(legs[farther].target.x - (rootX + legs[farther].neutralOffsetX));
           return distanceFromHome > fartherDistance ? side : farther;
         });
-        stopping = { progress: 0, rootX, order: [first, first === '左' ? '右' : '左'], starts: null };
+        startStop(rootX, first);
       }
     } else {
       initializedFeet = false;
@@ -201,10 +205,53 @@ export function createWalking({ model, bones, restPose }) {
       destinationX,
       continuous,
       progress: 0,
+      support: lastPose.support,
+      contact: lastPose.contact,
       starts: Object.fromEntries(SIDE_NAMES.map(side => [side, legs[side].target.clone()])),
       quaternions: Object.fromEntries(SIDE_NAMES.map(side => [side, legs[side].currentTargetQuaternion.clone()]))
     };
     stopping = null;
+  }
+
+  function startStop(rootX, first, home = false) {
+    stopping = {
+      rootX,
+      progress: home ? 2 : 0,
+      elapsedOnGround: 0,
+      order: [first, first === '左' ? '右' : '左'],
+      starts: null,
+      support: lastPose.support,
+      contact: lastPose.contact,
+      motion: weight * plan.motionScale
+    };
+    if (initializedFeet) captureStoppingFeet();
+  }
+
+  function gaitBalance(motion) {
+    const phase = positiveModulo(effectiveU, 1);
+    const stanceSide = Math.floor(effectiveU) % 2 === 0 ? -sideWeight(plan.firstSwingSide) : sideWeight(plan.firstSwingSide);
+    const liftOff = smoothstep(phase / 0.22);
+    const nextContact = smoothstep((1 - phase) / 0.22);
+    const ramp = smoothstep(effectiveU / 0.45);
+    // Both feet are close to the floor around a contact, letting the hips cross the middle.
+    const support = stanceSide * liftOff * nextContact * ramp;
+    const contact = Math.cos(phase * Math.PI) ** 6 * ramp;
+    return { support: support * motion, contact: contact * motion };
+  }
+
+  function stopBalance() {
+    const { progress, elapsedOnGround, order, separateDepth, motion } = stopping;
+    const released = 1 - smoothstep(progress / 0.35);
+    const firstSupport = -sideWeight(order[0]) * motion;
+    const transferred = smoothstep((progress - 0.98) / 0.26);
+    const centered = 1 - smoothstep((progress - 1.68) / 0.32);
+    // One foot steps home, then takes the other foot's weight.
+    const stepSupport = separateDepth ? 0 : THREE.MathUtils.lerp(firstSupport, -firstSupport, transferred) * centered;
+    const support = THREE.MathUtils.lerp(stepSupport, stopping.support, released);
+    const firstContact = separateDepth ? 0 : smoothstep(1 - Math.abs(progress - 1.02) / 0.22);
+    const finalContact = smoothstep((progress - 1.8) / 0.2) * (1 - smoothstep(elapsedOnGround / 0.16));
+    const contact = Math.max(stopping.contact * released, motion * 0.64 * Math.max(firstContact, finalContact));
+    return { support, contact };
   }
 
   function finishGait() {
@@ -220,7 +267,7 @@ export function createWalking({ model, bones, restPose }) {
 
   function reset() {
     finishGait();
-    lastPose = { active: false, weight: 0, direction: 1, turn: 0, stride: 0 };
+    lastPose = { active: false, weight: 0, direction: 1, turn: 0, stride: 0, support: 0, contact: 0 };
     stance.weight = 0;
     stance.captured = false;
     stance.step = null;
@@ -266,10 +313,12 @@ export function createWalking({ model, bones, restPose }) {
       recovery.progress = Math.min(1, recovery.progress + safeDelta / (recovery.continuous ? 0.14 : 0.35));
       turnWeight = Math.max(0, turnWeight - safeDelta / 0.27);
       weight = Math.max(weight, 1);
+      const recoveryWeight = 1 - smoothstep(recovery.progress);
       if (recovery.progress >= 1 - EPSILON) {
         const follow = recovery.continuous;
         const destination = follow && !walking ? rootX : recovery.destinationX;
         recovery = null;
+        lastPose = { ...lastPose, support: 0, contact: 0 };
         begin(rootX, destination, true, follow);
       } else {
         lastPose = {
@@ -278,7 +327,9 @@ export function createWalking({ model, bones, restPose }) {
           direction: plan.direction,
           turn: turnWeight,
           stride: 0,
-          phase: effectiveU
+          phase: effectiveU,
+          support: recovery.support * recoveryWeight,
+          contact: recovery.contact * recoveryWeight
         };
         return lastPose;
       }
@@ -287,10 +338,10 @@ export function createWalking({ model, bones, restPose }) {
     if (plan?.homeOnly) {
       if (stopping.progress < 2 - EPSILON) {
         stopping.progress = Math.min(2, stopping.progress + safeDelta / 0.55);
-      } else if (turnWeight > EPSILON) {
-        turnWeight = Math.max(0, turnWeight - safeDelta / 0.27);
       } else {
-        weight = Math.max(0, weight - safeDelta / 0.27);
+        stopping.elapsedOnGround += safeDelta;
+        if (turnWeight > EPSILON) turnWeight = Math.max(0, turnWeight - safeDelta / 0.27);
+        else weight = Math.max(0, weight - safeDelta / 0.27);
       }
       const settling = stopping.progress < 2 - EPSILON;
       lastPose = {
@@ -299,7 +350,8 @@ export function createWalking({ model, bones, restPose }) {
         direction: plan.direction,
         turn: 0,
         stride: 0,
-        phase: effectiveU
+        phase: effectiveU,
+        ...stopBalance()
       };
       if (!lastPose.active) finishGait();
       return lastPose;
@@ -308,7 +360,7 @@ export function createWalking({ model, bones, restPose }) {
     if (!plan || plan.distance < EPSILON) {
       turnWeight = Math.max(0, turnWeight - safeDelta / 0.27);
       if (turnWeight <= EPSILON) weight = Math.max(0, weight - safeDelta / 0.27);
-      lastPose = { active: weight > EPSILON, weight, direction: plan?.direction || 1, turn: turnWeight, stride: 0 };
+      lastPose = { active: weight > EPSILON, weight, direction: plan?.direction || 1, turn: turnWeight, stride: 0, support: 0, contact: 0 };
       if (!lastPose.active && plan) finishGait();
       return lastPose;
     }
@@ -329,20 +381,18 @@ export function createWalking({ model, bones, restPose }) {
       if (!arrived && !stopping) {
         const samples = Object.fromEntries(SIDE_NAMES.map(side => [side, sampleFoot(side)]));
         const first = SIDE_NAMES.find(side => !samples[side].planted) || '右';
-        stopping = { progress: 0, rootX, order: [first, first === '左' ? '右' : '左'], starts: null };
+        startStop(rootX, first);
       } else if (arrived && !stopping) {
         const landingSide = plan.firstSwingSide === '左' ? '右' : '左';
-        stopping = plan.needsHome
-          ? { progress: 0, rootX, order: [landingSide, plan.firstSwingSide], starts: null }
-          : { progress: 2, rootX, order: ['右', '左'], starts: null };
+        startStop(rootX, landingSide, !plan.needsHome);
       }
       if (stopping && stopping.progress < 2 - EPSILON) {
         if (plan.continuous) stopping.rootX = rootX;
         stopping.progress = Math.min(2, stopping.progress + safeDelta / 0.45);
-      } else if (turnWeight > EPSILON) {
-        turnWeight = Math.max(0, turnWeight - safeDelta / 0.27);
       } else {
-        weight = Math.max(0, weight - safeDelta / 0.27);
+        stopping.elapsedOnGround += safeDelta;
+        if (turnWeight > EPSILON) turnWeight = Math.max(0, turnWeight - safeDelta / 0.27);
+        else weight = Math.max(0, weight - safeDelta / 0.27);
       }
     }
 
@@ -360,7 +410,8 @@ export function createWalking({ model, bones, restPose }) {
       // +1 when the left foot takes the first step: tells the body which side is which.
       lead: plan.firstSwingSide === '左' ? 1 : -1,
       motion,
-      stepLength: plan.stepLength
+      stepLength: plan.stepLength,
+      ...(stopping ? stopBalance() : gaitBalance(motion))
     };
     if (!active) finishGait();
     return lastPose;
@@ -410,6 +461,17 @@ export function createWalking({ model, bones, restPose }) {
     );
   }
 
+  function captureStoppingFeet() {
+    stopping.starts = Object.fromEntries(SIDE_NAMES.map(side => [side, legs[side].target.clone()]));
+    stopping.quaternions = Object.fromEntries(SIDE_NAMES.map(side => [side, legs[side].currentTargetQuaternion.clone()]));
+    const [first, second] = stopping.order;
+    const minClearance = neutralStanceWidth * 0.5;
+    if (stopping.progress < 2 && stopOrderClearance(first, second) < minClearance) {
+      if (stopOrderClearance(second, first) >= minClearance) stopping.order = [second, first];
+      else stopping.separateDepth = stopping.starts.左.z >= stopping.starts.右.z ? 1 : -1;
+    }
+  }
+
   function updateFootTargets() {
     model.getWorldQuaternion(modelQuaternion);
     if (recovery) {
@@ -428,28 +490,21 @@ export function createWalking({ model, bones, restPose }) {
       return;
     }
     if (stopping) {
-      if (!stopping.starts) {
-        stopping.starts = Object.fromEntries(SIDE_NAMES.map(side => [side, legs[side].target.clone()]));
-        stopping.quaternions = Object.fromEntries(SIDE_NAMES.map(side => [side, legs[side].currentTargetQuaternion.clone()]));
-        const [first, second] = stopping.order;
-        const minClearance = neutralStanceWidth * 0.5;
-        if (stopping.progress < 2 && stopOrderClearance(first, second) < minClearance) {
-          if (stopOrderClearance(second, first) >= minClearance) stopping.order = [second, first];
-          else stopping.separateDepth = stopping.starts.左.z >= stopping.starts.右.z ? 1 : -1;
-        }
-      }
+      if (!stopping.starts) captureStoppingFeet();
       for (const side of SIDE_NAMES) {
         const leg = legs[side];
         const stage = stopping.order.indexOf(side);
         const progress = stopping.separateDepth ? stopping.progress / 2 : clamp01(stopping.progress - stage);
-        const moving = progress > EPSILON && progress < 1 - EPSILON;
+        const stepping = progress > EPSILON && progress < 1 - EPSILON;
         const neutralX = stopping.rootX + leg.neutralOffsetX;
         const arc = Math.sin(progress * Math.PI) ** 2;
         leg.target.copy(stopping.starts[side]);
         leg.target.x = THREE.MathUtils.lerp(leg.target.x, neutralX, smoothstep(progress));
         const releaseWeight = stopping.progress >= 2 - EPSILON && turnWeight <= EPSILON ? weight : 1;
         const baselineY = THREE.MathUtils.lerp(leg.neutralY, leg.groundY, releaseWeight);
-        leg.target.y = baselineY + arc * 0.64 * model.scale.y * plan.motionScale;
+        const initialLift = Math.max(0, stopping.starts[side].y - leg.groundY) * (1 - smoothstep(clamp01(stopping.progress)));
+        const moving = stepping || initialLift > EPSILON;
+        leg.target.y = baselineY + Math.max(initialLift, arc * 0.64 * model.scale.y * plan.motionScale);
         leg.target.z = THREE.MathUtils.lerp(leg.target.z, leg.neutralZ, smoothstep(progress));
         // When neither foot has a clear step, each passes on a different side in depth.
         if (stopping.separateDepth) leg.target.z += (side === '左' ? 1 : -1) * stopping.separateDepth * neutralStanceWidth * 0.5 * arc;

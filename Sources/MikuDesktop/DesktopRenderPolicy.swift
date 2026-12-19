@@ -46,7 +46,7 @@ struct DesktopRenderPolicy {
         var fps: Int
         switch mode {
         case .automatic: fps = onBattery ? 24 : 30
-        case .standard: fps = 30
+        case .standard: fps = onBattery ? 30 : 60
         case .lowPower: fps = 15
         }
         if systemLowPower { fps = min(fps, 24) }
@@ -54,7 +54,8 @@ struct DesktopRenderPolicy {
         switch thermal {
         case .critical: interactionFPS = 10
         case .serious: interactionFPS = 15
-        default: interactionFPS = mode == .lowPower ? 15 : 30
+        case .fair: interactionFPS = mode == .lowPower ? 15 : 30
+        default: interactionFPS = mode == .lowPower ? 15 : (onBattery || systemLowPower ? 30 : 60)
         }
         return Budget(paused: screensAsleep || systemAsleep || !sessionActive, fps: min(fps, interactionFPS), interactionFPS: interactionFPS)
     }

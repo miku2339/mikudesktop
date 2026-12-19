@@ -3,6 +3,27 @@ import CoreAudio
 import Foundation
 import SoundAnalysis
 
+enum SpeechPlaybackEnergy {
+    // Map quiet speech and normal peaks onto the visible range of the mouth morph.
+    static func level(decibels: Double) -> Double {
+        guard decibels.isFinite else { return 0 }
+        return min(1, max(0, (decibels + 52) / 39))
+    }
+
+    static func level(in buffer: AVAudioPCMBuffer, at frame: AVAudioFramePosition) -> Double {
+        guard frame >= 0, frame < buffer.frameLength, let channel = buffer.floatChannelData?[0] else { return 0 }
+        let halfWindow = Int(buffer.format.sampleRate * 0.012)
+        let start = max(0, Int(frame) - halfWindow)
+        let end = min(Int(buffer.frameLength), Int(frame) + halfWindow + 1)
+        var power = 0.0
+        for index in start..<end {
+            let sample = Double(channel[index * buffer.stride])
+            power += sample * sample
+        }
+        return level(decibels: 10 * log10(power / Double(end - start)))
+    }
+}
+
 /// Acoustic speech evidence is separate from ASR text. Music and singing do not open an
 /// interruption gate merely because a recognizer happened to return words.
 struct VoiceCallSpeechActivity {
@@ -130,11 +151,19 @@ final class VoiceCallAudio {
     private var playbackID = 0
     private var playbackBuffer: AVAudioPCMBuffer?
     @MainActor private final class PCMPlayback {
+        struct ScheduledBuffer {
+            let audio: AVAudioPCMBuffer
+            let start: AVAudioFramePosition
+
+            var end: AVAudioFramePosition { start + AVAudioFramePosition(audio.frameLength) }
+        }
+
         let inputFormat: AVAudioFormat
         let converter: AVAudioConverter?
         let onActivity: (Bool) -> Void
         let completion: (Bool) -> Void
-        var buffers: [UUID: AVAudioPCMBuffer] = [:]
+        var buffers: [UUID: ScheduledBuffer] = [:]
+        var nextFrame: AVAudioFramePosition = 0
         var queuedDuration: TimeInterval = 0
         var waiter: CheckedContinuation<Void, Error>?
         var startTask: Task<Void, Never>?
@@ -258,6 +287,19 @@ final class VoiceCallAudio {
         if !inputActive { engine?.stop() }
     }
 
+    /// Read the scheduled PCM at the output clock. The input graph is never sampled here.
+    func playbackEnergy() -> Double {
+        guard let player, player.isPlaying, let renderTime = player.lastRenderTime,
+              let time = player.playerTime(forNodeTime: renderTime) else { return 0 }
+        let latency = player.outputPresentationLatency * time.sampleRate
+        let outputDelay = latency.isFinite && latency > 0 ? AVAudioFramePosition(latency) : 0
+        let frame = time.sampleTime - outputDelay
+        if let playbackBuffer { return SpeechPlaybackEnergy.level(in: playbackBuffer, at: frame) }
+        guard let stream = pcmPlayback, stream.audible,
+              let current = stream.buffers.values.first(where: { $0.start <= frame && frame < $0.end }) else { return 0 }
+        return SpeechPlaybackEnergy.level(in: current.audio, at: frame - current.start)
+    }
+
     func beginPCMStream(sampleRate: Int, onActivity: @escaping (Bool) -> Void, completion: @escaping (Bool) -> Void) throws {
         guard (8_000...96_000).contains(sampleRate), let player,
               let inputFormat = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: 1) else {
@@ -341,7 +383,12 @@ final class VoiceCallAudio {
         guard pcmPlayback === stream, let player, let engine else { throw CancellationError() }
         if !engine.isRunning { engine.prepare(); try engine.start() }
         let id = UUID()
-        stream.buffers[id] = buffer
+        // After an underflow the player clock can advance through silence before this buffer is queued.
+        let renderFrame = player.lastRenderTime.flatMap { player.playerTime(forNodeTime: $0) }?.sampleTime ?? 0
+        let start = max(stream.nextFrame, renderFrame)
+        let scheduled = PCMPlayback.ScheduledBuffer(audio: buffer, start: start)
+        stream.buffers[id] = scheduled
+        stream.nextFrame = scheduled.end
         stream.queuedDuration += duration
         player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self, weak stream] type in
             Task { @MainActor in

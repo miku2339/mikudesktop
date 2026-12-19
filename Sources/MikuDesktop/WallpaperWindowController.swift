@@ -306,13 +306,13 @@ final class WallpaperWindowController: NSObject, WKNavigationDelegate, WKScriptM
     }
 
     /// Her mouth follows the audio: it moves from when playback starts, for as long as it lasts.
-    func speechPlayback(_ event: MikuSpeech.PlaybackEvent) {
+    func speechPlayback(_ event: MikuSpeech.PlaybackEvent, metered: Bool = false) {
         guard pageReady else { return }
         switch event {
         case let .started(text, duration):
-            call(webView: webView, function: "startVoice", payload: ["text": text, "duration": duration])
+            call(webView: webView, function: "startVoice", payload: ["text": text, "duration": duration, "metered": metered])
         case let .streamingStarted(text):
-            call(webView: webView, function: "startVoiceStream", payload: ["text": text])
+            call(webView: webView, function: "startVoiceStream", payload: ["text": text, "metered": metered])
         case .streamingStopped:
             evaluate("window.mikuCompanion?.pauseVoiceStream?.()")
         case .ended, .interrupted:
@@ -320,6 +320,11 @@ final class WallpaperWindowController: NSObject, WKNavigationDelegate, WKScriptM
         case .failed:
             evaluate("window.mikuCompanion?.voiceFailed?.()")
         }
+    }
+
+    func speechEnergy(_ level: Double) {
+        guard pageReady else { return }
+        evaluate("window.mikuCompanion?.setVoiceEnergy?.({ level: \(level) })", in: webView)
     }
 
     /// Photographs only the two app-rendered wallpaper layers. This never reads the desktop
@@ -666,6 +671,7 @@ final class WallpaperWindowController: NSObject, WKNavigationDelegate, WKScriptM
         let pinned = (UserDefaults.standard.object(forKey: Self.pinnedAnchorKey) as? Double).map { String($0) } ?? "null"
         let script = """
         window.mikuDesktopInteractive = \(interactive ? "true" : "false");
+        window.mikuDesktopMotionCheck = \(webView === self.webView && CommandLine.arguments.contains("--motion-check") ? "true" : "false");
         window.mikuDesktopWardrobe = \(webView === self.webView ? wardrobeJSON : "null");
         (function waitForMiku(attempt) {
           const companion = window.mikuCompanion;

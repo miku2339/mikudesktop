@@ -6,11 +6,12 @@ import { createTouchGestures } from './touch-gestures.js';
 import { createShake, shakeAftermath } from './shake.js';
 import { createGestures, GESTURE_PHRASES } from './gestures.js';
 import { createActivityFatigue, createRoutine, createVariety, idleContextWeights } from './variety.js';
+import { createPresence, jointBlend, motionStyle, transitionSeconds } from './motion-dynamics.js';
 import { createDailyActivities } from './daily-activities.js';
 import { characterEnvironment, defaultWeather, normalizeWeather, timeAnchors, useShibuyaScramble } from './environment.js';
 import { createAmbient } from './ambient.js';
 import { createRelationship, RELATIONSHIP_TOUCH_KINDS } from './relationship.js';
-import { shouldFallBack, streamTalk, talkFrame, textTalk, voiceTalk } from './talking.js';
+import { MOUTH_VOWELS, shouldFallBack, streamTalk, talkFrame, textTalk, updateVoiceEnergy, voiceTalk } from './talking.js';
 import { checkLoop, shouldReportError } from './loop-health.js';
 import { createRenderScheduler } from './render-scheduler.js';
 import { claimContextReload, createContextRecovery } from './context-recovery.js';
@@ -142,7 +143,7 @@ const SCENE_CONFIGS = [
 
 const CAMERA_HEIGHT = 29;
 const GROUND_SCREEN_Y = 0.915;
-const FPS_CAP = 30;
+const FPS_CAP = 60;
 const POSITION_ANCHORS = [0.22, 0.43, 0.62];
 const CYCLE_SECONDS = 150;
 // Scenes that only appear when chosen (or when she goes to bed), never in the rotation.
@@ -687,6 +688,8 @@ speechBubble.replaceChildren(bubbleName, bubbleText);
 // While a line is in the speech bubble her mouth moves through it (see talking.js). A reply
 // that is read aloud waits: the mouth starts when the audio starts and lasts as long as it.
 
+const speechMouthShapes = [...MOUTH_VOWELS, 'ワ', 'ω'];
+
 function startTalking(text) {
   if (!showsCharacter || reducedMotion.matches) {
     state.talk = null;
@@ -709,10 +712,18 @@ function applyTalking(elapsed) {
     state.talk = null;
     return;
   }
+  const influences = state.model?.morphTargetInfluences;
+  if (!influences) return;
+  // A yawn, hum or outgoing transition can otherwise hold the mouth open in a pause.
+  if (talk.meter) {
+    for (const shape of speechMouthShapes) {
+      const index = state.morphs[shape];
+      if (index !== undefined) influences[index] = 0;
+    }
+  }
   if (!frame.vowel) return;
   const index = state.morphs[frame.vowel];
-  const influences = state.model?.morphTargetInfluences;
-  if (index === undefined || !influences) return;
+  if (index === undefined) return;
   influences[index] = Math.max(influences[index], frame.open * (frame.vowel === 'あ' ? 0.5 : 0.38));
 }
 
@@ -733,7 +744,7 @@ function startVoice(payload = {}) {
   if (reducedMotion.matches) {
     state.talk = null;
   } else {
-    const talk = voiceTalk(text, currentElapsed(), duration);
+    const talk = voiceTalk(text, currentElapsed(), duration, payload.metered === true);
     if (!talk) return false;
     state.talk = talk;
   }
@@ -750,7 +761,7 @@ function startVoice(payload = {}) {
 function startVoiceStream(payload = {}) {
   if (!showsCharacter || !payload || typeof payload !== 'object') return false;
   const text = typeof payload.text === 'string' ? payload.text.trim() : '';
-  const talk = streamTalk(text, currentElapsed());
+  const talk = streamTalk(text, currentElapsed(), payload.metered === true);
   if (!talk) return false;
   state.pendingVoice = null;
   state.streamingVoice = true;
@@ -912,12 +923,15 @@ function startReaction(type, options = {}) {
     ? THREE.MathUtils.clamp(Number(options.x), 0.16, 0.68)
     : state.currentAnchor;
   const distance = Math.abs(targetAnchor - state.currentAnchor);
+  const repeatingStroke = type === 'headStroke' && state.reaction?.type === type && elapsed < state.reaction.end;
+  const variant = repeatingStroke ? state.reaction.variant : options.variant ?? chooseVariant(type);
+  variant.motionStyle ??= currentMotionStyle(variant);
   const duration = type === 'move'
     ? THREE.MathUtils.clamp(2.8 + distance * 10, 2.8, 6.2)
-    : Number.isFinite(options.duration) ? options.duration : durations[type] * variety.range(0.88, 1.14);
+    : Number.isFinite(options.duration) ? options.duration : durations[type] * variety.range(0.91, 1.09) / variant.motionStyle.pace;
   if (options.touch) variety.noteTouch(elapsed);
 
-  if (type === 'headStroke' && state.reaction?.type === type && elapsed < state.reaction.end) {
+  if (repeatingStroke) {
     state.reaction.end = elapsed + duration * 0.65;
     state.reaction.duration = state.reaction.end - state.reaction.start;
     holdAnchor(state.currentAnchor, elapsed, duration + 8);
@@ -928,7 +942,7 @@ function startReaction(type, options = {}) {
     type,
     touch: Boolean(options.touch),
     side: options.side === '右' ? '右' : '左',
-    variant: options.variant ?? chooseVariant(type),
+    variant,
     start: elapsed,
     end: elapsed + duration,
     duration,
@@ -997,6 +1011,13 @@ const rubGestures = createTouchGestures();
 // Every reaction, idle moment and line is drawn fresh, so she never plays the same clip twice in a row.
 const variety = createVariety();
 const activityFatigue = createActivityFatigue();
+const samplePresence = createPresence(Math.floor(Math.random() * 0x100000000));
+let presence = samplePresence(0);
+
+function currentMotionStyle(variant) {
+  const fatigue = state.previewElapsed === null ? activityFatigue.levelAt(performance.now() / 1000) : 0;
+  return motionStyle(state.emotion, fatigue, currentHour(), variant);
+}
 const routine = createRoutine({
   seed: (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0,
   startAnchor: POSITION_ANCHORS[0],
@@ -1336,7 +1357,7 @@ function captureRenderedPose() {
   for (const bone of state.restPose.keys()) {
     bones.set(bone, {
       position: bone.position.clone(),
-      quaternion: bone.quaternion.clone()
+      quaternion: (secondaryMotion?.baseRotation(bone) ?? bone.quaternion).clone()
     });
   }
   return {
@@ -1349,37 +1370,71 @@ function captureRenderedPose() {
 const blendPosition = new THREE.Vector3();
 const blendQuaternion = new THREE.Quaternion();
 
+// Retain one previous sample of the upper body. On interruption only, carry its
+// angular velocity into the new pose, capped at 4 degrees. Feet stay with IK.
+const trailingBones = new Map();
+let lastPoseTime = null;
+let poseInterval = 0;
 function updateMotionSource(source, elapsed) {
-  if (reducedMotion.matches) {
-    state.motionSource = source;
+  const dt = elapsed - lastPoseTime;
+  if (reducedMotion.matches || lastPoseTime === null || dt < 0 || dt > 0.15) {
     state.motionTransition = null;
-    return;
+    poseInterval = 0;
+  } else if (state.motionSource !== null && state.motionSource !== source) {
+    const pose = captureRenderedPose();
+    for (const [bone, previous] of trailingBones) {
+      const from = pose.bones.get(bone);
+      const angle = previous.angleTo(from.quaternion);
+      if (poseInterval > 0.004 && angle > 0.0001) {
+        const lead = Math.min(0.045 / poseInterval, 0.07 / angle);
+        from.follow = previous.clone().slerp(from.quaternion, 1 + lead);
+      }
+    }
+    state.motionTransition = { ...pose, start: elapsed, direct: Boolean(state.pointer) || source === 'carry' };
   }
-  if (state.motionSource !== null && state.motionSource !== source) {
-    state.motionTransition = { ...captureRenderedPose(), start: elapsed };
+  if (dt > 0 && !reducedMotion.matches) {
+    for (const [bone, previous] of trailingBones) previous.copy(bone.quaternion);
+    poseInterval = lastPoseTime !== null && dt <= 0.15 ? dt : 0;
   }
+  lastPoseTime = elapsed;
   state.motionSource = source;
 }
 
 function blendMotionTransition(elapsed) {
   const transition = state.motionTransition;
   if (!transition) return;
-  const weight = smoothstep((elapsed - transition.start) / 0.27);
+  if (!transition.duration) {
+    let angle = state.model.quaternion.angleTo(transition.rootQuaternion);
+    for (const bone of trailingBones.keys()) {
+      angle = Math.max(angle, bone.quaternion.angleTo(transition.bones.get(bone).quaternion));
+    }
+    transition.duration = transitionSeconds(angle, transition.direct);
+  }
+  const age = elapsed - transition.start;
+  const progress = age / transition.duration;
+  if (progress >= 1) {
+    state.motionTransition = null;
+    return;
+  }
+  const follow = 1 - Math.exp(-age / 0.045);
   for (const [bone, from] of transition.bones) {
+    const weight = jointBlend(bone.name, progress);
     blendPosition.copy(bone.position);
     bone.position.lerpVectors(from.position, blendPosition, weight);
     blendQuaternion.copy(bone.quaternion);
-    bone.quaternion.slerpQuaternions(from.quaternion, blendQuaternion, weight);
+    bone.quaternion.copy(from.quaternion);
+    if (from.follow) bone.quaternion.slerp(from.follow, follow);
+    bone.quaternion.slerp(blendQuaternion, weight);
   }
   const influences = state.model?.morphTargetInfluences;
   if (influences && transition.morphs) {
+    const face = smoothstep(progress / 0.55);
     for (let index = 0; index < influences.length; index += 1) {
-      influences[index] = THREE.MathUtils.lerp(transition.morphs[index] ?? 0, influences[index], weight);
+      influences[index] = THREE.MathUtils.lerp(transition.morphs[index] ?? 0, influences[index], face);
     }
   }
   blendQuaternion.copy(state.model.quaternion);
-  state.model.quaternion.slerpQuaternions(transition.rootQuaternion, blendQuaternion, weight);
-  if (weight >= 1) state.motionTransition = null;
+  state.model.quaternion.slerpQuaternions(transition.rootQuaternion, blendQuaternion, smoothstep(progress));
 }
 
 function rotateBone(name, x = 0, y = 0, z = 0, weight = 1) {
@@ -1454,16 +1509,11 @@ function resetMorphs() {
 }
 
 function gestureEnvelope(progress) {
-  return easeBetween(progress, 0, 0.18) * (1 - easeBetween(progress, 0.82, 1));
+  return easeBetween(progress, 0, 0.155) * (1 - easeBetween(progress, 0.74, 1));
 }
 
-function blinkAmount(elapsed) {
-  const cycle = elapsed % 5.7;
-  const pulse = (center, width) => {
-    const distance = Math.abs(cycle - center);
-    return distance >= width ? 0 : Math.cos(distance / width * Math.PI / 2);
-  };
-  return Math.max(pulse(4.62, 0.115), pulse(4.94, 0.095) * 0.48);
+function blinkAmount() {
+  return presence.blink;
 }
 
 function behaviorAt(elapsed) {
@@ -1529,15 +1579,19 @@ function projectedFaceAnchor() {
   };
 }
 
-function applyBasePose(elapsed) {
-  const breath = Math.sin(elapsed * Math.PI * 2 / 5.8);
-  const gaze = Math.sin(elapsed * 0.31);
+function applyBasePose(elapsed, atRest) {
+  const style = currentMotionStyle();
+  presence = samplePresence(elapsed, style.pace);
+  const breath = presence.breath * style.energy;
+  const resting = springTo(springs.rest, atRest ? 1 : 0, 1.65);
+  const shift = presence.shift * resting;
+  const gaze = presence.x * resting;
   const trackedLook = state.lookTarget && elapsed <= state.lookTarget.until
     ? state.lookTarget
     : null;
   const faceAnchor = trackedLook ? projectedFaceAnchor() : null;
-  const lookXTarget = faceAnchor ? THREE.MathUtils.clamp((trackedLook.x - faceAnchor.x) * 0.3, -0.16, 0.16) : 0;
-  const lookYTarget = faceAnchor ? THREE.MathUtils.clamp((trackedLook.y - faceAnchor.y) * 0.2, -0.1, 0.1) : 0;
+  const lookXTarget = faceAnchor ? THREE.MathUtils.clamp((trackedLook.x - faceAnchor.x) * 0.3, -0.16, 0.16) : 0.092 * gaze;
+  const lookYTarget = faceAnchor ? THREE.MathUtils.clamp((trackedLook.y - faceAnchor.y) * 0.2, -0.1, 0.1) : 0.065 * presence.y * resting;
   // Eyes lead, the head follows a moment later and settles softly.
   const eyeX = springTo(springs.eyeX, lookXTarget, 7, 0.9);
   const eyeY = springTo(springs.eyeY, lookYTarget, 7, 0.9);
@@ -1545,11 +1599,13 @@ function applyBasePose(elapsed) {
   const lookY = springTo(springs.lookY, lookYTarget, 2.2, 0.75);
   const bob = springTo(springs.bob, 0, 3.2, 0.32);
   const jolt = springTo(springs.jolt, 0, 2.6, 0.38);
-  offsetBone('センター', 0, 0.035 * breath + bob * 0.09, 0);
-  rotateBone('上半身', 0.018 * breath - bob * 0.05, 0, 0.018 * Math.sin(elapsed * 0.42) + jolt * 0.04);
-  rotateBone('首', 0.018 + lookY * 0.3, 0.035 * gaze + lookX * 0.3, -0.018 * gaze + jolt * 0.05);
-  rotateBone('頭', -0.015 + lookY * 0.45 - bob * 0.06, 0.045 * gaze + lookX * 0.5, 0.035 * Math.sin(elapsed * 0.23) + jolt * 0.09);
-  rotateBone('両目', 0.006 * Math.sin(elapsed * 0.37) + eyeY, 0.025 * gaze + eyeX, 0);
+  const shoulders = springTo(springs.shoulders, shift, 1.1, 0.85);
+  offsetBone('センター', 0.21 * shift, 0.029 * breath + bob * 0.09 - 0.044 * Math.abs(shift), 0);
+  rotateBone('下半身', 0, -0.042 * shift, 0.026 * shift);
+  rotateBone('上半身', 0.019 * breath - bob * 0.05, 0.045 * shoulders, 0.038 * shoulders + jolt * 0.04);
+  rotateBone('首', 0.018 + lookY * 0.3, lookX * 0.3, -0.016 * shoulders + jolt * 0.05);
+  rotateBone('頭', -0.015 + lookY * 0.45 - bob * 0.06, lookX * 0.5, -0.023 * lookX + 0.016 * breath + jolt * 0.09);
+  rotateBone('両目', eyeY - (faceAnchor ? 0 : 0.5 * lookY), eyeX - (faceAnchor ? 0 : 0.68 * lookX), 0);
 
   rotateBone('左腕', 0.03, 0, -0.50);
   rotateBone('右腕', -0.03, 0, 0.50);
@@ -1558,8 +1614,18 @@ function applyBasePose(elapsed) {
   rotateBone('左手首', 0.03, 0, -0.06);
   rotateBone('右手首', -0.03, 0, 0.06);
 
+  for (const side of ['左', '右']) {
+    const sign = side === '左' ? 1 : -1;
+    const free = resting * (1 - heldArmWeight(side));
+    const curl = 0.10 + 0.036 * sign * shoulders + 0.015 * breath;
+    rotateBone(side + '肩', 0, 0, sign * 0.018 * breath - 0.022 * shoulders, free);
+    rotateBone(side + '腕', -0.036 * shoulders, 0, -sign * 0.082 - 0.025 * shoulders, free);
+    rotateBone(side + 'ひじ', 0, -sign * (0.105 + 0.055 * sign * shoulders), 0, free);
+    rotateBone(side + '手首', 0.021 * shoulders, 0, sign * 0.025 * breath, free);
+    for (const finger of ['人指', '中指', '薬指', '小指']) rotateBone(side + finger + '１', 0, 0, -sign * curl, free);
+  }
   const hairTrail = THREE.MathUtils.clamp(springs.hair.x, -0.055, 0.055);
-  const sway = Math.sin(elapsed * 0.72) * 0.018;
+  const sway = 0.009 * breath + 0.014 * shoulders;
   const swayWeights = [1, 0.65, 0.4];
   ['左髪１', '左髪２', '左髪３'].forEach((name, index) => {
     rotateBone(name, 0.012 + index * 0.006, 0, sway * swayWeights[index] + (index === 0 ? hairTrail : 0));
@@ -1622,17 +1688,21 @@ function applyBasePose(elapsed) {
 
 function applyWave(progress, elapsed, side = '左', variant = null) {
   const style = variant?.style ?? 'big';
-  const amplitude = variant?.amplitude ?? 1;
+  const amplitude = (variant?.amplitude ?? 1) * (variant?.motionStyle?.energy ?? 1);
   const cycles = 5.6 * (variant?.speed ?? 1) + (style === 'small' ? 1.6 : 0);
   // Staged: raise the arm, bend the elbow, wave from the elbow, then lower.
   const bend = easeBetween(progress, 0, 0.13) * (1 - easeBetween(progress, 0.89, 1));
   const raise = easeBetween(progress, 0.035, 0.18) * (1 - easeBetween(progress, 0.78, 0.94));
   const swingAmount = easeBetween(progress, 0.12, 0.22) * (1 - easeBetween(progress, 0.72, 0.84));
-  const swing = Math.sin((progress - 0.12) * Math.PI * 2 * cycles) * swingAmount
-    * amplitude * (style === 'small' ? 0.62 : 1);
+  const phase = (progress - 0.12) * Math.PI * 2 * cycles + 0.22 * Math.sin(progress * 11);
+  const strength = swingAmount * amplitude * (style === 'small' ? 0.62 : 1) * (0.9 + 0.1 * Math.cos(phase * 0.5));
+  const swing = Math.sin(phase) * strength;
   const lift = style === 'small' ? 0.78 : 1;
   const sign = side === '右' ? -1 : 1;
-  rotateBone(`${side}肩`, 0, 0, sign * 0.12, raise);
+  const prep = easeBetween(progress, 0, 0.055) * (1 - easeBetween(progress, 0.055, 0.16));
+  rotateBone('上半身', 0.035 * prep, -0.055 * sign * prep, 0.024 * sign * prep);
+  rotateBone(side + '肩', 0, 0, sign * (0.12 * raise - 0.045 * prep));
+  rotateBone(side + '手首', 0, 0, sign * 0.12 * Math.sin(phase - 0.65) * strength);
   rotateBone(`${side}腕`, 0, sign * WAVE_POSE.armForward, sign * WAVE_POSE.armRaise * lift, raise);
   rotateBone(`${side}ひじ`, 0, 0, sign * (WAVE_POSE.elbow + (style === 'small' ? 0.18 : 0) + WAVE_POSE.swing * swing), bend);
   // Rotate the sleeve and hand together to keep the cuff aligned.
@@ -1660,8 +1730,8 @@ function applyStretch(progress, variant = null, elapsed = 0) {
   const up = smoothstep(THREE.MathUtils.clamp(progress / 0.24, 0, 1));
   const down = smoothstep(THREE.MathUtils.clamp((progress - 0.66) / 0.2, 0, 1));
   const reach = up * (1 - down);
-  const hold = THREE.MathUtils.clamp((progress - 0.2) / 0.1, 0, 1) * (1 - down);
-  const settle = down * (1 - THREE.MathUtils.clamp((progress - 0.9) / 0.1, 0, 1));
+  const hold = smoothstep((progress - 0.2) / 0.1) * (1 - down);
+  const settle = down * (1 - smoothstep((progress - 0.9) / 0.1));
   // One slow extra reach at the peak of the stretch.
   const extra = Math.sin(THREE.MathUtils.clamp((progress - 0.28) / 0.36, 0, 1) * Math.PI) * hold;
 
@@ -1673,15 +1743,18 @@ function applyStretch(progress, variant = null, elapsed = 0) {
   const twist = 1.3;
   for (const [index, side] of ['左', '右'].entries()) {
     const s = index === 0 ? 1 : -1;
-    rotateBone(`${side}肩`, 0, 0, s * 0.18 * reach);
-    rotateBone(`${side}腕`, 0, -s * forward * reach, s * (raise * reach + 0.06 * extra));
-    rotateBone(`${side}ひじ`, 0, 0, s * elbow * reach);
-    twistBone(`${side}ひじ`, `${side}手首`, s * twist * reach);
-    rotateBone(`${side}手首`, 0, 0, s * 0.35 * reach);
-    // Fingers laced: curled most of the way.
+    const lag = 0.009 * (1 - s * (variant?.motionStyle?.sideBias ?? flip));
+    const arm = smoothstep((progress - lag) / 0.24) * (1 - smoothstep((progress - 0.66 - lag) / 0.2));
+    const hand = smoothstep((progress - lag - 0.045) / 0.21) * (1 - smoothstep((progress - 0.64 - lag) / 0.25));
+    rotateBone(side + '肩', 0, 0, s * 0.18 * reach);
+    rotateBone(side + '腕', 0, -s * forward * arm, s * (raise * arm + 0.06 * extra));
+    rotateBone(side + 'ひじ', 0, 0, s * elbow * arm);
+    twistBone(side + 'ひじ', side + '手首', s * twist * hand);
+    rotateBone(side + '手首', 0, 0, s * 0.35 * hand);
+    // Fingers lace as the hands reach each other.
     for (const finger of ['人指', '中指', '薬指', '小指']) {
-      rotateBone(`${side}${finger}１`, 0, 0, -s * 0.55 * reach);
-      rotateBone(`${side}${finger}２`, 0, 0, -s * 0.7 * reach);
+      rotateBone(side + finger + '１', 0, 0, -s * 0.55 * hand);
+      rotateBone(side + finger + '２', 0, 0, -s * 0.7 * hand);
     }
     // Arms dropping afterwards: a loose swing past her sides.
     rotateBone(`${side}腕`, 0, 0, -s * 0.12 * settle);
@@ -1871,9 +1944,12 @@ function applyHeadPat(progress, variant = null) {
   const weight = gestureEnvelope(progress);
   const style = variant?.style ?? 'melt';
   const flip = variant?.flip ?? 1;
-  const nuzzle = Math.sin(progress * Math.PI * 3 * (variant?.speed ?? 1)) * weight;
-  rotateBone('首', 0.035, -0.025 * flip, 0.1 * flip, weight);
-  rotateBone('頭', 0.05 + 0.025 * nuzzle, -0.04 * flip, 0.12 * flip, weight);
+  const lean = easeBetween(progress, 0.035, 0.23) * (1 - easeBetween(progress, 0.7, 1));
+  const lift = easeBetween(progress, 0, 0.095) * (1 - easeBetween(progress, 0.095, 0.31));
+  const nuzzle = Math.sin(progress * Math.PI * 3 * (variant?.speed ?? 1)) * weight * (variant?.motionStyle?.energy ?? 1);
+  rotateBone('上半身', 0.024 * lean, -0.016 * flip * lean, 0.027 * flip * lean);
+  rotateBone('首', 0.035, -0.025 * flip, 0.085 * flip, lean);
+  rotateBone('頭', 0.05 * weight + 0.035 * nuzzle - 0.08 * lift, -0.04 * flip * weight, (0.12 * weight + 0.02 * nuzzle) * flip);
   rotateBone('左髪１', 0.025, 0, 0.035 * nuzzle, weight);
   rotateBone('右髪１', 0.025, 0, -0.035 * nuzzle, weight);
   const blink = blinkAmount(state.previewElapsed ?? state.activeElapsed);
@@ -1923,7 +1999,10 @@ function applyHandHold(progress, elapsed, side, variant = null) {
   const weight = smoothstep(progress);
   const style = variant?.style ?? 'swing';
   const sign = side === '右' ? -1 : 1;
-  const sway = Math.sin(elapsed * 2.8 * (variant?.speed ?? 1)) * (style === 'swing' ? 0.07 : 0.03);
+  const age = Math.max(0, elapsed - (state.pointer?.started ?? elapsed));
+  const settle = Math.exp(-age * 1.2);
+  const sway = (Math.sin(age * 4.2 * (variant?.speed ?? 1)) * settle + 0.2 * presence.breath)
+    * (style === 'swing' ? 0.09 : 0.045);
   rotateBone(`${side}肩`, 0, 0, sign * 0.06, weight);
   rotateBone(`${side}腕`, 0, -sign * 0.14, sign * 0.72, weight);
   rotateBone(`${side}ひじ`, 0, 0, sign * (0.45 + sway), weight);
@@ -1933,7 +2012,7 @@ function applyHandHold(progress, elapsed, side, variant = null) {
     setMorph('照れ', 0.9 * weight);
     setSmile(0.4 * weight);
   } else if (style === 'happy') {
-    offsetBone('センター', 0, 0.07 * Math.abs(Math.sin(elapsed * 5.2)) * weight, 0);
+    offsetBone('センター', 0, 0.07 * Math.sin(age * 6) * settle * weight, 0);
     rotateBone('頭', 0.015 * weight, -sign * 0.04 * weight, -sign * 0.08 * weight);
     setMorph('にっこり', 0.5 * weight);
     setSmile(0.85 * weight);
@@ -2038,24 +2117,29 @@ function applyPoke(progress, elapsed, side, variant = null) {
 function applyLookAround(progress, variant = null) {
   // Glances one way, then the other, then back; eyes lead the head.
   const flip = variant?.flip ?? 1;
-  const first = easeBetween(progress, 0.05, 0.22) * (1 - easeBetween(progress, 0.42, 0.58));
-  const second = easeBetween(progress, 0.48, 0.64) * (1 - easeBetween(progress, 0.82, 0.97));
-  const yaw = (first - second) * 0.32 * flip * (variant?.amplitude ?? 1);
+  const scan = (delay, rise) => {
+    const t = progress - delay;
+    const first = easeBetween(t, 0.02, 0.02 + rise) * (1 - easeBetween(t, 0.42, 0.42 + rise));
+    const second = easeBetween(t, 0.45, 0.45 + rise) * (1 - easeBetween(t, 0.73, 0.73 + rise));
+    return (first - 0.86 * second) * 0.32 * flip * (variant?.amplitude ?? 1);
+  };
+  const yaw = scan(0.035, 0.14);
   const up = Math.sin(progress * Math.PI) * 0.04;
-  rotateBone('首', -up * 0.5, yaw * 0.4, 0);
+  rotateBone('首', -up * 0.5, scan(0.045, 0.15) * 0.4, 0);
   rotateBone('頭', -up, yaw * 0.6, -yaw * 0.12);
-  rotateBone('両目', 0, yaw * 0.5, 0);
-  rotateBone('上半身', 0, yaw * 0.15, 0);
+  rotateBone('両目', 0, THREE.MathUtils.clamp(scan(0, 0.055) * 0.62 - yaw * 0.35, -0.19, 0.19), 0);
+  rotateBone('上半身', 0, scan(0.07, 0.18) * 0.15, 0);
 }
 
 function applyHum(progress, elapsed, variant = null) {
   // Eyes closed, swaying to a tune only she can hear; little notes drift up.
   const weight = gestureEnvelope(progress);
   const tempo = 0.55 * (variant?.speed ?? 1);
-  const sway = Math.sin(elapsed * Math.PI * 2 * tempo) * weight;
+  const beat = (variant?.motionElapsed ?? elapsed) * Math.PI * 2 * tempo * (variant?.motionStyle?.pace ?? 1);
+  const sway = Math.sin(beat) * weight * (variant?.motionStyle?.energy ?? 1);
   offsetBone('センター', 0.05 * sway, 0.02 * Math.abs(sway), 0);
   rotateBone('上半身', 0, 0, 0.04 * sway);
-  rotateBone('頭', 0, 0, 0.08 * sway);
+  rotateBone('頭', 0.014 * Math.sin(2 * beat) * weight, 0, 0.075 * Math.sin(beat - 0.36) * weight);
   rotateBone('左髪１', 0, 0, -0.03 * sway);
   rotateBone('右髪１', 0, 0, -0.03 * sway);
   setMorph('まばたき', Math.max(blinkAmount(elapsed), 0.7 * weight));
@@ -2073,7 +2157,10 @@ function applyNod(progress, curious = false, variant = null) {
   const weight = gestureEnvelope(progress);
   const style = variant?.style ?? (curious ? 'curious' : 'nod');
   const flip = variant?.flip ?? 1;
-  const nod = Math.sin(progress * Math.PI * 4 * (variant?.speed ?? 1)) * weight;
+  const dip = (start, peak, end) => easeBetween(progress, start, peak) * (1 - easeBetween(progress, peak, end));
+  const nod = (dip(0.07, 0.23, 0.46) - 0.19 * dip(0.28, 0.47, 0.61) + 0.48 * dip(0.49, 0.62, 0.85))
+    * (variant?.motionStyle?.energy ?? 1);
+  rotateBone('上半身', 0.045 * dip(0.13, 0.32, 0.55), 0, 0);
   if (style === 'bounce') {
     offsetBone('センター', 0, 0.12 * Math.abs(Math.sin(progress * Math.PI * 4)) * weight, 0);
     rotateBone('頭', 0.04 * nod, 0, 0.06 * flip * weight);
@@ -2098,11 +2185,12 @@ function applyWalk(pose, heldHand = null) {
   // How far the left leg is ahead of the right (-1…1): furthest as each foot lands.
   const legs = -Math.cos(phase * Math.PI) * lead * motion * ramp;
   // Which leg is swinging (+ left): her weight sits over the other one.
-  const shift = Math.sin(phase * Math.PI) * lead * motion;
+  const shift = Number.isFinite(pose.support) ? -pose.support : Math.sin(phase * Math.PI) * lead * motion;
   // Lowest as a foot lands (knees soften), back up as she passes over it.
-  const dip = Math.cos(phase * Math.PI) ** 2 * motion * ramp;
+  const dip = pose.contact ?? (Math.cos(phase * Math.PI) ** 2 * motion * ramp);
   // Arms trail the legs a little, and settle smoothly when she stops.
   const arms = springTo(springs.walkArms, legs, 2.2, 0.8);
+  const wrists = springTo(springs.walkWrists, arms, 3.2, 0.78);
   const down = springTo(springs.walkDip, dip, 4, 0.9);
   const sway = springTo(springs.walkSway, shift, 3, 0.9);
   // The planted feet sit between her hips and half a step behind: keep her hips over them
@@ -2111,7 +2199,7 @@ function applyWalk(pose, heldHand = null) {
   const back = springTo(springs.walkBack, behind, 2.2, 1);
 
   // Measured on the Tda rig: +x on an upper arm swings the hand backwards.
-  offsetBone('センター', -0.09 * sway, -0.2 * down, -back, weight);
+  offsetBone('センター', -0.145 * sway, -0.2 * down, -back, weight);
   rotateBone('下半身', 0, -0.07 * legs, -0.035 * sway, weight);
   rotateBone('上半身', 0.03 * motion, 0.09 * arms, 0.03 * sway, weight);
   // Head stays steady while the shoulders turn.
@@ -2127,7 +2215,7 @@ function applyWalk(pose, heldHand = null) {
     rotateBone(`${side}腕`, -0.3 * forward, 0, (side === '左' ? -1 : 1) * 0.25 * Math.abs(forward), free);
     // Elbows stay soft, bending more as the arm swings forward; the hand trails a little.
     rotateBone(`${side}ひじ`, -(0.12 * motion + 0.28 * Math.max(0, forward)), 0, 0, free);
-    rotateBone(`${side}手首`, 0.06 * forward, 0, 0, free);
+    rotateBone(`${side}手首`, 0.09 * (side === '左' ? -wrists : wrists), 0, 0, free);
   }
   rotateBone('左髪１', 0.035 + 0.05 * down, -0.06 * arms, 0, weight);
   rotateBone('右髪１', 0.035 + 0.05 * down, -0.06 * arms, 0, weight);
@@ -2193,6 +2281,11 @@ const springs = {
   skirt: { x: 0, v: 0 },
   lollX: { x: 0, v: 0 },
   lollY: { x: 0, v: 0 },
+  rest: { x: 0, v: 0 },
+  shoulders: { x: 0, v: 0 },
+  dangle: { x: 0, v: 0 },
+  carrySwing: { x: 0, v: 0 },
+  walkWrists: { x: 0, v: 0 },
   walkArms: { x: 0, v: 0 },
   walkDip: { x: 0, v: 0 },
   walkSway: { x: 0, v: 0 },
@@ -2379,6 +2472,10 @@ function updateModel(elapsed) {
     : reaction ? `interactive-${reaction.type}` : behavior.name;
 
   const behaviorName = reaction?.type || behavior.name;
+  if (behavior.variant) {
+    behavior.variant.motionStyle ??= currentMotionStyle(behavior.variant);
+    if (Number.isFinite(behavior.duration)) behavior.variant.motionElapsed = behavior.progress * behavior.duration;
+  }
   activityFatigue.observe(
     state.previewElapsed === null ? behaviorName : 'idle',
     performance.now() / 1000,
@@ -2403,17 +2500,18 @@ function updateModel(elapsed) {
     }) ?? { active: false, weight: 0, direction: 1, turn: 0, stride: 0 };
 
   if (!reducedMotion.matches) {
-    applyBasePose(elapsed);
+    applyBasePose(elapsed, !gaitPose.active && !carrying && !dragging && behaviorName === 'idle' && !sleeping);
     // Lean into the motion while being carried, with the skirt trailing behind.
     const lean = THREE.MathUtils.clamp(velocity * 0.35, -0.16, 0.16);
     rotateBone('上半身', 0, 0, -lean);
     rotateBone('下半身', 0, 0, lean * 0.4);
     if (carrying) {
       applyCarryPose(carryPose, elapsed);
-      applyCarryStyle(carryPose, elapsed);
+      applyCarryStyle(carryPose);
       applyShaken(shaken, carryPose, velocity, elapsed);
     } else {
       springs.lollX.x = springs.lollX.v = springs.lollY.x = springs.lollY.v = 0;
+      springs.dangle.x = springs.dangle.v = springs.carrySwing.x = springs.carrySwing.v = 0;
     }
   }
   else {
@@ -2441,13 +2539,13 @@ function updateModel(elapsed) {
   if (behaviorName === 'rps') applyRPS(behavior.progress, elapsed, behavior.variant);
   applyBeat(elapsed);
   if (sleepState.phase === 'dozing') applyStandingDoze(elapsed);
-  applyTalking(elapsed);
   // A reply's mood lingers for a while, then she settles back down.
   if (state.emotion !== 'calm' && elapsed - (state.emotionAt ?? elapsed) > 40) state.emotion = 'calm';
   // Upset: she stands half turned away from you until you've apologised.
   if (!carrying && !dragging) state.turnOffset += state.upset.side * 0.6 * state.upset.x;
+  state.gaitActive = gaitPose.active;
   if (gaitPose.active) applyWalk(gaitPose, heldHand);
-  else for (const spring of [springs.walkArms, springs.walkDip, springs.walkSway, springs.walkBack]) spring.x = spring.v = 0;
+  else for (const spring of [springs.walkArms, springs.walkWrists, springs.walkDip, springs.walkSway, springs.walkBack]) spring.x = spring.v = 0;
   applyTurnFollowThrough(gaitPose, elapsed, turnCue(routineBehavior, elapsed, !reaction && !dragging && !carrying), heldHand);
   if (behaviorName === 'headPat' || behaviorName === 'headStroke') applyHeadPat(behavior.progress, behavior.variant);
   if (behaviorName === 'headStroke') rotateBone('頭', 0, 0, Math.sin(elapsed * 3.6) * 0.02 * gestureEnvelope(behavior.progress));
@@ -2470,6 +2568,7 @@ function updateModel(elapsed) {
   applyGrantRotations();
   applyHairClearance();
   blendMotionTransition(elapsed);
+  applyTalking(elapsed);
   if (!gaitDisabled) walking?.solve();
   // Standing: feet stay planted while gestures sway her hips (no sliding).
   updateStandingStance(gaitPose, gaitDisabled);
@@ -3434,6 +3533,8 @@ function updateSleepingModel(elapsed) {
   resetSkeleton();
   resetMorphs();
   state.behavior = 'sleeping';
+  lastPoseTime = state.motionSource = state.motionTransition = null;
+  state.gaitActive = false;
   state.turnOffset = 0;
   turning.yaw.x = turning.yaw.v = 0;
   walking?.reset();
@@ -3486,6 +3587,7 @@ function updateSleepingModel(elapsed) {
   // Stirring when you touch her: a frown, a little turn of the head, a mumble. It eases in
   // rather than snapping to a turned head.
   const stir = stirEnvelope(elapsed - sleepTouch.stirStart);
+  state.sleepMoving = body.shifting || nuzzle > 0 || stir > 0;
   if (stir > 0) {
     rotateBone('頭', 0, sleepTouch.stirSide * 0.12 * stir, -0.06 * stir);
     rotateBone('上半身', 0, 0, 0.03 * stir);
@@ -3535,6 +3637,8 @@ function touchSleeping(result) {
   sleepTouch.stirs = sleepTouch.stirs.filter(time => elapsed - time < 40);
   sleepTouch.stirs.push(elapsed);
   sleepTouch.stirStart = elapsed;
+  state.sleepMoving = true;
+  renderScheduler.refresh();
   sleepTouch.stirSide = variety.chance(0.5) ? 1 : -1;
   if (sleepTouch.stirs.length >= 3) {
     sleepTouch.wokenEarly = true;
@@ -3798,18 +3902,19 @@ function applyOuch(progress, elapsed, variant = null) {
   setMorph('まばたき', blinkAmount(elapsed) * easeBetween(progress, 0.5, 0.7));
 }
 
-function applyCarryStyle(pose, elapsed) {
+function applyCarryStyle(pose) {
   // Each pick-up gets its own personality: startled, delighted or embarrassed.
-  const airborne = Math.min(1, pose.height / 0.45);
-  if (airborne <= 0.01 || pose.phase === 'landing') return;
-  // Legs dangle: thighs drift forward, knees bend, toes point down, and the two legs
-  // kick out of step with a little sideways swing so it reads even from the front.
-  const legSwing = Math.sin(elapsed * 4.6);
-  const pendulum = Math.sin(elapsed * 2.3 + 0.6);
+  const airborne = pose.airborne;
+  // Her legs trail the pull and settle when held still. The two feet recover
+  // at slightly different times as the downward swing turns into a landing.
+  const pull = THREE.MathUtils.clamp(-springs.anchor.v * 1.7, -1, 1);
+  const pendulum = THREE.MathUtils.clamp(springTo(springs.dangle, pull, 1.48, 0.39), -1, 1);
+  const legSwing = THREE.MathUtils.clamp(springTo(springs.carrySwing, pose.sway, 1.85, 0.44), -1, 1);
+  if (airborne <= 0.001) return;
   for (const [index, side] of ['左', '右'].entries()) {
-    const phase = index === 0 ? legSwing : -legSwing;
+    const phase = index === 0 ? legSwing + 0.12 : -0.7 * legSwing + 0.3 * pose.sway - 0.12;
     const outward = index === 0 ? 1 : -1;
-    rotateBone(`${side}足`, (-0.22 - 0.12 * phase) * airborne, 0, outward * (0.05 + 0.04 * pendulum) * airborne);
+    rotateBone(`${side}足`, (-0.22 - 0.12 * phase) * airborne, 0, (outward * 0.047 + 0.105 * pendulum) * airborne);
     rotateBone(`${side}ひざ`, (0.5 + Math.max(0, phase) * 0.3) * airborne, 0, 0);
     rotateBone(`${side}足首`, 0.32 * airborne, 0, 0);
   }
@@ -3817,7 +3922,7 @@ function applyCarryStyle(pose, elapsed) {
   applySkirtFollow(-0.18 * airborne, -0.18 * airborne);
   switch (state.carryStyle) {
     case 'wheee': {
-      const bounce = Math.sin(elapsed * 6) * 0.08;
+      const bounce = pendulum * 0.12 + legSwing * 0.05;
       rotateBone('左腕', 0, -0.1 * airborne, (1.15 + bounce) * airborne);
       rotateBone('右腕', 0, 0.1 * airborne, -(1.15 - bounce) * airborne);
       rotateBone('左ひじ', 0, 0, 0.25 * airborne);
@@ -3839,7 +3944,7 @@ function applyCarryStyle(pose, elapsed) {
       break;
     default: {
       // Startled: arms out for balance, flailing a little.
-      const flail = Math.sin(elapsed * 9) * 0.12;
+      const flail = pendulum * 0.14 + legSwing * 0.07;
       rotateBone('左腕', 0, -0.15 * airborne, (0.55 + flail) * airborne);
       rotateBone('右腕', 0, 0.15 * airborne, -(0.55 - flail) * airborne);
       rotateBone('左ひじ', 0, 0, (0.45 - flail) * airborne);
@@ -3852,13 +3957,13 @@ function applyCarryStyle(pose, elapsed) {
 }
 
 function applyCarryPose(pose, elapsed) {
-  const airborne = Math.min(1, pose.height / 0.45);
+  const airborne = pose.airborne;
   const compression = pose.compression ?? 0;
-  const sway = (Math.sin(elapsed * 3.4) * 0.022 + pose.sway * 0.025) * airborne;
+  const sway = (springs.dangle.x * 0.04 + pose.sway * 0.025) * airborne;
   rotateBone('上半身', 0.14 * compression, 0, sway);
   rotateBone('頭', 0.035 * airborne - 0.06 * compression, 0, -sway * 0.5);
   for (const side of ['左', '右']) {
-    const kick = pose.phase === 'held' ? Math.sin(elapsed * 3.8 + (side === '右' ? Math.PI : 0)) * 0.05 * airborne : 0;
+    const kick = (side === '右' ? 1 : -1) * 0.055 * (pose.sway - springs.carrySwing.x) * airborne;
     rotateBone(`${side}足`, -0.04 * airborne - 0.28 * compression + kick, 0, 0);
     rotateBone(`${side}ひざ`, 0.08 * airborne + 0.56 * compression + Math.max(0, -kick) * 1.5, 0, 0);
     rotateBone(`${side}足首`, -0.04 * airborne - 0.28 * compression - kick * 0.5, 0, 0);
@@ -3956,7 +4061,9 @@ async function loadModel() {
     props = createProps(THREE, assets);
     scene.add(props.group);
 
+    trailingBones.clear();
     for (const bone of state.model.skeleton?.bones || []) {
+      if (/^(上半身２?|首|頭|[左右](肩|腕|ひじ|手首))$/.test(bone.name)) trailingBones.set(bone, bone.quaternion.clone());
       state.bones.set(bone.name, bone);
       state.restPose.set(bone, {
         position: bone.position.clone(),
@@ -4045,7 +4152,10 @@ function sceneIsCrossfading(elapsed) {
 
 function renderInteractionActive() {
   if (!showsCharacter || reducedMotion.matches) return false;
-  if (state.pointer?.dragging || state.pointer?.leading) return true;
+  if (state.pointer?.dragging || state.pointer?.leading || state.motionTransition || state.gaitActive) return true;
+  if (state.behavior === 'sleeping' && state.sleepMoving) return true;
+  if (state.behavior && !['idle', 'idle-reduced', 'sleeping', 'rest-standing', 'rest'].includes(state.behavior)) return true;
+  if (state.hover && state.hoverBlend < 0.99 && !state.pointer) return true;
   const talk = state.talk;
   const elapsed = currentElapsed();
   return !state.thinking && Boolean(talk) && elapsed >= talk.start && elapsed <= talk.end + 0.15;
@@ -4055,10 +4165,38 @@ function frameInterval() {
   if (reducedMotion.matches) return 1000;
   // The background is mostly static images; only animate smoothly while scenes crossfade.
   if (!showsCharacter) {
-    const crossfade = sceneIsCrossfading(currentElapsed()) ? 1000 / FPS_CAP : BACKGROUND_IDLE_INTERVAL;
+    const crossfade = sceneIsCrossfading(currentElapsed()) ? 1000 / 30 : BACKGROUND_IDLE_INTERVAL;
     return Math.min(crossfade, ambient ? ambient.desiredInterval() : BACKGROUND_IDLE_INTERVAL);
   }
+  // A breath lasts several seconds. Keep the full rate for stirring, turning and waking.
+  if (state.behavior === 'sleeping' && sleepState.phase === 'lying' && !renderInteractionActive()) return 1000 / 15;
   return 1000 / FPS_CAP;
+}
+
+// Opt-in, bounded sample of completed character frames. Do not log inputs or speech.
+let motionCheck = null;
+function measureMotion(timestamp) {
+  const budget = renderScheduler.status();
+  const cap = Math.min(1000 / frameInterval(), renderInteractionActive() ? budget.interactionFPS : budget.fps);
+  if (!motionCheck) motionCheck = { until: timestamp + 30000 };
+  if (timestamp >= motionCheck.until) {
+    window.mikuDesktopMotionCheck = false;
+    motionCheck = null;
+    return;
+  }
+  if (motionCheck.cap !== cap) {
+    Object.assign(motionCheck, { cap, start: timestamp, frames: 0 });
+    return;
+  }
+  motionCheck.frames++;
+  const duration = timestamp - motionCheck.start;
+  if (duration < 1500) return;
+  postNative({
+    type: 'diag', what: 'motionCheck', model: state.modelName, behavior: state.behavior,
+    cap: Math.round(cap), fps: Math.round(motionCheck.frames * 10000 / duration) / 10
+  });
+  motionCheck.start = timestamp;
+  motionCheck.frames = 0;
 }
 
 // Errors while rendering, reported once per message per ten minutes.
@@ -4072,6 +4210,7 @@ const renderScheduler = createRenderScheduler({
     if (state.previewElapsed === null) state.activeElapsed += delta;
     try {
       renderState(timestamp);
+      if (window.mikuDesktopMotionCheck && state.mode === 'webgl-mmd') measureMotion(timestamp);
     } catch (error) {
       const message = String(error?.message ?? error).slice(0, 200);
       if (shouldReportError(frameErrorReports, message, performance.now())) {
@@ -4651,6 +4790,9 @@ window.mikuCompanion = Object.freeze({
   },
   startVoice(payload = {}) {
     return startVoice(payload);
+  },
+  setVoiceEnergy({ level } = {}) {
+    return updateVoiceEnergy(state.talk, level, currentElapsed());
   },
   startVoiceStream(payload = {}) {
     return startVoiceStream(payload);
