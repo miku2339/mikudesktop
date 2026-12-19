@@ -14,10 +14,10 @@ struct AppUpdateTests {
             let name = "MikuDesktop-macOS.zip"
             return try JSONSerialization.data(withJSONObject: [
                 "tag_name": tag,
-                "html_url": page ?? "https://github.com/miku2339/miku_desktop/releases/tag/\(tag)",
+                "html_url": page ?? "https://github.com/miku2339/mikudesktop/releases/tag/\(tag)",
                 "draft": draft, "prerelease": prerelease,
                 "assets": assets ?? [["name": name, "state": "uploaded", "size": 100,
-                                       "browser_download_url": "https://github.com/miku2339/miku_desktop/releases/download/\(tag)/\(name)"]]
+                                       "browser_download_url": "https://github.com/miku2339/mikudesktop/releases/download/\(tag)/\(name)"]]
             ])
         }
 
@@ -44,7 +44,7 @@ struct AppUpdateTests {
         if case let .available(release) = available {
             check(release.version == "1.2.10")
             check(release.tag == "v1.2.10")
-            check(release.pageURL.absoluteString == "https://github.com/miku2339/miku_desktop/releases/tag/v1.2.10")
+            check(release.pageURL.absoluteString == "https://github.com/miku2339/mikudesktop/releases/tag/v1.2.10")
         } else { preconditionFailure("New stable release was missed") }
         check(try await checker(fixture()).check(currentVersion: "1.2.10") == .upToDate)
         check(try await checker(fixture()).check(currentVersion: "v2.0.0") == .upToDate)
@@ -62,19 +62,19 @@ struct AppUpdateTests {
         check(await rejects(neverRequested, version: "broken"))
 
         for url in [
-            "http://github.com/miku2339/miku_desktop/releases/tag/v1.2.10",
-            "https://evil.example/miku2339/miku_desktop/releases/tag/v1.2.10",
-            "https://github.com.evil.example/miku2339/miku_desktop/releases/tag/v1.2.10",
-            "https://user:pass@github.com/miku2339/miku_desktop/releases/tag/v1.2.10",
-            "https://github.com:443/miku2339/miku_desktop/releases/tag/v1.2.10",
-            "https://github.com/other/miku_desktop/releases/tag/v1.2.10",
-            "https://github.com/miku2339/miku_desktop/releases/tag/v1.2.10?next=other",
-            "https://github.com/miku2339/miku_desktop/releases/tag/v1.2.10#other",
-            "https://github.com/miku2339/miku_desktop/releases/tag/v9.0.0"
+            "http://github.com/miku2339/mikudesktop/releases/tag/v1.2.10",
+            "https://evil.example/miku2339/mikudesktop/releases/tag/v1.2.10",
+            "https://github.com.evil.example/miku2339/mikudesktop/releases/tag/v1.2.10",
+            "https://user:pass@github.com/miku2339/mikudesktop/releases/tag/v1.2.10",
+            "https://github.com:443/miku2339/mikudesktop/releases/tag/v1.2.10",
+            "https://github.com/other/mikudesktop/releases/tag/v1.2.10",
+            "https://github.com/miku2339/mikudesktop/releases/tag/v1.2.10?next=other",
+            "https://github.com/miku2339/mikudesktop/releases/tag/v1.2.10#other",
+            "https://github.com/miku2339/mikudesktop/releases/tag/v9.0.0"
         ] { check(await rejects(checker(try fixture(page: url))), url) }
 
         let assetBase: [String: Any] = ["name": "MikuDesktop-macOS.zip", "state": "uploaded", "size": 100,
-                                       "browser_download_url": "https://github.com/miku2339/miku_desktop/releases/download/v1.2.10/MikuDesktop-macOS.zip"]
+                                       "browser_download_url": "https://github.com/miku2339/mikudesktop/releases/download/v1.2.10/MikuDesktop-macOS.zip"]
         for (key, value) in [("name", "source.zip" as Any), ("state", "new" as Any), ("size", 0 as Any),
                              ("browser_download_url", "https://evil.example/MikuDesktop-macOS.zip" as Any)] {
             var asset = assetBase
@@ -83,7 +83,7 @@ struct AppUpdateTests {
         }
         let publicName = "Miku Desktop (Public).zip"
         let publicAsset: [String: Any] = ["name": publicName, "state": "uploaded", "size": 100,
-                                         "browser_download_url": "https://github.com/miku2339/miku_desktop/releases/download/v1.2.10/Miku%20Desktop%20(Public).zip"]
+                                         "browser_download_url": "https://github.com/miku2339/mikudesktop/releases/download/v1.2.10/Miku%20Desktop%20(Public).zip"]
         if case .available = try await checker(fixture(assets: [publicAsset])).check(currentVersion: "1.2.9") {
             check(true)
         } else { preconditionFailure("Public ZIP with encoded spaces was missed") }

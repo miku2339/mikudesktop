@@ -59,8 +59,8 @@ enum AppUpdateSchedule {
 /// Checks public release metadata only. User data and the installed app are never changed.
 final class AppUpdateChecker {
     typealias Transport = (URLRequest) async throws -> (Data, URLResponse)
-    static let endpoint = URL(string: "https://api.github.com/repos/miku2339/miku_desktop/releases/latest")!
-    private static let repositoryPath = "/miku2339/miku_desktop/releases/"
+    static let endpoint = URL(string: "https://api.github.com/repos/miku2339/mikudesktop/releases/latest")!
+    private static let repositoryPath = "/miku2339/mikudesktop/releases/"
     private let transport: Transport
 
     init(transport: Transport? = nil) {

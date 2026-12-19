@@ -39,7 +39,7 @@ else
   staging="$(mktemp -d "$app_dir/.miku-install.XXXXXX")"
   trap 'rm -rf "$staging"' EXIT
   trap 'exit 1' HUP INT TERM
-  repo='miku2339/miku_desktop'
+  repo='miku2339/mikudesktop'
   asset_name='MikuDesktop-macOS.zip'
   page=1
   while true; do
