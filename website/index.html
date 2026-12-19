@@ -10,6 +10,7 @@
 <link rel="alternate" hreflang="zh-Hant" href="https://desktop.mikutool.com/">
 <link rel="alternate" hreflang="en" href="https://desktop.mikutool.com/en/">
 <link rel="alternate" hreflang="ja" href="https://desktop.mikutool.com/ja/">
+<link rel="alternate" hreflang="ko" href="https://desktop.mikutool.com/ko/">
 <link rel="alternate" hreflang="x-default" href="https://desktop.mikutool.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Miku Desktop">
@@ -59,63 +60,131 @@
   }
 </script>
 <link rel="icon" href="assets/icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800&amp;family=Noto+Sans+TC:wght@400..800&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7b03dd628b27">
-<link rel="stylesheet" href="site-parent.css?v=448d0d6c7af9">
+<link rel="stylesheet" href="style.css?v=f26f10c809f1">
 </head>
 <body data-time="day">
-
-<header class="hero">
-  <div class="scene" aria-hidden="true">
-    <img class="scene-img" data-for="day" src="assets/room-day.jpg" alt="">
-    <img class="scene-img" data-for="dusk" src="assets/room-dusk.jpg" alt="">
-    <img class="scene-img" data-for="night" src="assets/room-night.jpg" alt="">
-  </div>
-  <button class="miku-wrap" id="miku-wrap" type="button" aria-label="戳一下 Miku">
-    <img class="hero-miku" src="assets/miku-v4x.webp" width="1000" height="1500" alt="眨眼比著 V 字手勢的初音未來（Tda式初音ミクV4X）">
-  </button>
-
+<header>
   <nav class="topbar">
     <a class="brand" href="#"><img src="assets/icon.png" alt="" width="32" height="32">Miku Desktop</a>
+    <div class="sections" id="sections">
+      <a href="#live">場景試玩</a>
+      <a href="#features">功能介紹</a>
+      <a href="#install">安裝指南</a>
+      <a href="#faq">常見問題</a>
+    </div>
     <div class="toplinks">
+      <a class="site-parent" href="https://mikutool.com/zh-tw/" aria-label="mikutool 主站"><svg class="brand-mark" width="32" height="24" viewBox="-14 -4 76 55" aria-hidden="true"><defs><linearGradient id="mt-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#323a45"/><stop offset=".6" stop-color="#1c2129"/><stop offset="1" stop-color="#14181e"/></linearGradient><clipPath id="mt-clip"><rect x="2" y="2" width="44" height="44" rx="11"/></clipPath></defs><path fill="#21c7b5" stroke="#182631" stroke-width="2.5" stroke-linejoin="round" d="M6 10Q-10 3-10 21t-3 22Q2 38 5 23ZM42 10Q58 3 58 21t3 22Q46 38 43 23Z"/><rect x="2" y="2" width="44" height="44" rx="11" fill="url(#mt-tile)"/><g fill="none" stroke="#5fe8dd" stroke-width="3.2"><circle cx="15.5" cy="21.5" r="6"/><circle cx="32.5" cy="21.5" r="6"/></g><g clip-path="url(#mt-clip)"><rect x="2" y="37" width="44" height="9" fill="#39c5bb"/><path d="M2 37.4H46" stroke="#b8fff8" stroke-width=".8"/></g><rect x="2.5" y="2.5" width="43" height="43" rx="10.5" fill="none" stroke="#fff" stroke-opacity=".16"/><path fill="#ff376b" stroke="#172030" stroke-width="3.5" stroke-linejoin="round" d="m-4 4 8-3 4 11-8 3zm56 0-8-3-4 11 8 3z"/></svg><span class="parent-label"><span class="parent-name">mikutool </span>主站</span></a>
       <details class="lang">
         <summary class="pill" aria-label="切換語言"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg><span class="lang-short">繁中</span><svg class="chev" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></summary>
         <nav class="lang-menu" aria-label="切換語言">
-            <a href="./" hreflang="zh-Hant" lang="zh-Hant" aria-current="page"><span>繁體中文</span><svg class="check" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
-            <a href="en/" hreflang="en" lang="en"><span>English</span><svg class="check" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
-            <a href="ja/" hreflang="ja" lang="ja"><span>日本語</span><svg class="check" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
+          <a href="./" hreflang="zh-Hant" lang="zh-Hant" aria-current="page"><span>繁體中文</span><svg class="check" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
+          <a href="en/" hreflang="en" lang="en"><span>English</span><svg class="check" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
+          <a href="ja/" hreflang="ja" lang="ja"><span>日本語</span><svg class="check" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
+          <a href="ko/" hreflang="ko" lang="ko"><span>한국어</span><svg class="check" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></a>
         </nav>
       </details>
-      <a class="pill gh" href="https://github.com/miku2339/miku_desktop" aria-label="在 GitHub 查看原始碼" data-repo="miku2339/miku_desktop"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span class="gh-text">GitHub</span><span class="stars" hidden title="GitHub 星星數"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M8 .8l2.2 4.6 5 .7-3.6 3.5.9 5L8 12.2 3.5 14.6l.9-5L.8 6.1l5-.7z"/></svg><b></b></span></a>
+      <a class="pill gh" href="https://github.com/miku2339/mikudesktop" aria-label="在 GitHub 查看原始碼" data-repo="miku2339/mikudesktop"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span class="gh-text">GitHub</span><span class="stars" hidden title="GitHub 星星數"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M8 .8l2.2 4.6 5 .7-3.6 3.5.9 5L8 12.2 3.5 14.6l.9-5L.8 6.1l5-.7z"/></svg><b></b></span></a>
+      <button class="menu" type="button" aria-label="導覽選單" aria-expanded="false" aria-controls="sections"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
     </div>
-    <a class="site-parent" href="https://mikutool.com/zh-tw/" aria-label="mikutool 主站"><img src="assets/mikutool.svg" width="22" height="22" alt=""><span class="parent-label"><span class="parent-name">mikutool </span>主站</span></a>
   </nav>
-
-  <div class="hero-copy">
-    <p class="clock" id="clock">現在是你所在地的白天</p>
-    <h1><span class="line">Miku 住在</span><span class="line">你的桌面</span></h1>
-    <p class="lede">日出、黃昏、深夜，她的房間會隨著你的時鐘變換光線。你可以摸摸頭、牽手、和她聊天；她會記得你說過的事。</p>
-    <div class="cta-row">
-      <a class="btn primary" href="https://github.com/miku2339/miku_desktop/releases/download/v0.3.2/MikuDesktop-macOS.zip">下載 macOS 版 <span class="version">0.3.2</span></a>
-      <a class="btn ghost" href="#windows">Windows 預覽版</a>
-    </div>
-    <p class="req">免費 · Apple 晶片 Mac · macOS 13 以上 · <a href="#install">安裝步驟</a></p>
-  </div>
-
-  <div class="dial" role="group" aria-label="切換場景時間">
-    <button type="button" data-set="day" aria-pressed="true">白天</button>
-    <button type="button" data-set="dusk" aria-pressed="false">黃昏</button>
-    <button type="button" data-set="night" aria-pressed="false">夜晚</button>
-  </div>
 </header>
 
 <main>
+<section class="hero">
+  <div class="room">
+    <div class="scene" aria-hidden="true">
+      <img class="scene-img" data-for="day" src="assets/room-day.jpg" fetchpriority="high" alt="">
+      <img class="scene-img" data-for="dusk" src="assets/room-dusk.jpg" alt="">
+      <img class="scene-img" data-for="night" src="assets/room-night.jpg" alt="">
+    </div>
+    <button class="miku-wrap" id="miku-wrap" type="button" aria-label="戳一下 Miku">
+      <img class="hero-miku" fetchpriority="high" src="assets/miku-v4x.webp" width="1000" height="1500" alt="眨眼比著 V 字手勢的初音未來（Tda式初音ミクV4X）">
+      <span class="stage-notes" aria-hidden="true">
+          <svg viewBox="0 0 64 64">
+            <path id="chord" d="M17 14 56 4v34c0 10-20 15-20 5 0-6 8-10 13-9V19l-25 6v21c0 11-21 16-21 5 0-6 8-10 14-9Z"/>
+            <use href="#chord" x="3" y="4" fill="#008982"/>
+            <use href="#chord" fill="#60f7de"/>
+            <path d="m20 20 0-4 28-7M6 50q2-4 8-5m25-3q2-4 7-5" fill="none" stroke="#ebfffa" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <svg viewBox="0 0 48 56">
+            <path id="quaver" d="M19 3h8c0 10 19 10 15 28-3-6-9-7-15-10v18C27 52 3 57 3 44c0-7 9-11 16-11Z"/>
+            <use href="#quaver" x="3" y="3" fill="#b62564"/>
+            <use href="#quaver" fill="#ff6897"/>
+            <path d="M22 7v20M7 43q2-4 8-6" fill="none" stroke="#fff1ed" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+      </span>
+    </button>
+  </div>
+  <div class="hero-copy">
+    <p class="clock" id="clock" role="status">現在是白天</p>
+    <h1><span class="line">Miku 住在</span><span class="line">你的桌面</span></h1>
+    <p class="lede">跟初音未來牽牽手，聊聊今天的事。從日出到深夜，房間裡的光線跟著你的時間變化。</p>
+    <div class="cta-row">
+      <a class="btn primary" href="https://github.com/miku2339/mikudesktop/releases/download/v0.3.2/MikuDesktop-macOS.zip"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下載 macOS 版 <span class="version">0.3.2</span></a>
+      <a class="btn ghost" href="#windows"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 21 2v20L3 19.5zM3 12h18M11 4v16"/></svg>Windows 預覽版</a>
+    </div>
+    <p class="req">免費 · Apple 晶片 Mac · macOS 13 以上 <a href="#install">安裝步驟</a></p>
+  </div>
+  <div class="dial" role="group" aria-label="切換場景時間">
+    <button type="button" data-set="day" aria-pressed="true"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>白天</button>
+    <button type="button" data-set="dusk" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16h20M6 20h12M6 16a6 6 0 0 1 12 0M12 3v3M4 7l2 2m12 0 2-2"/></svg>黃昏</button>
+    <button type="button" data-set="night" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10ZM18 2v5m-2.5-2.5h5"/></svg>夜晚</button>
+  </div>
+  <a class="explore" href="#live" aria-label="場景試玩"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="m5 9 7 7 7-7"/></svg></a>
+</section>
 
-<section class="band">
+<section class="live" id="live">
+  <div class="wrap">
+    <h2>試玩動態場景</h2>
+  </div>
+  <div class="wrap live-body">
+    <fieldset class="scene-list">
+      <legend>場景</legend>
+      <div class="chips" data-key="scene">
+        <button type="button" data-value="room" aria-pressed="false"><img src="assets/room-day.jpg" width="192" height="108" alt="" loading="lazy">Miku 的房間</button>
+        <button type="button" data-value="akihabara" aria-pressed="true"><img src="assets/gigo-night.jpg" width="192" height="108" alt="" loading="lazy">秋葉原</button>
+        <button type="button" data-value="ikebukuro" aria-pressed="false"><img src="assets/ikebukuro-day.jpg" width="192" height="108" alt="" loading="lazy">池袋</button>
+        <button type="button" data-value="shinjuku" aria-pressed="false"><img src="assets/shinjuku-dusk.jpg" width="192" height="108" alt="" loading="lazy">新宿</button>
+        <button type="button" data-value="shibuya" aria-pressed="false"><img src="assets/shibuya-scramble-dusk.jpg" width="192" height="108" alt="" loading="lazy">澀谷</button>
+        <button type="button" data-value="hallway" aria-pressed="false"><img src="assets/hallway-dusk.jpg" width="192" height="108" alt="" loading="lazy">校園走廊</button>
+        <button type="button" data-value="musicroom" aria-pressed="false"><img src="assets/musicroom-day.jpg" width="192" height="108" alt="" loading="lazy">音樂教室</button>
+      </div>
+    </fieldset>
+    <div class="live-frame">
+      <iframe id="live-demo" src="demo/index.html?v=51e8649edac3" title="動態背景示範" loading="lazy"></iframe>
+    </div>
+    <div class="live-controls">
+      <p class="sub">選個地方，換一種天氣，再拖曳時間看看。</p>
+      <fieldset>
+        <legend>天氣</legend>
+        <div class="chips" data-key="weather">
+          <button type="button" data-value="clear" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>晴天</button>
+          <button type="button" data-value="cloudy" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a5 5 0 1 1 1-10 6 6 0 0 1 11 3 3.5 3.5 0 0 1-1 7Z"/></svg>多雲</button>
+          <button type="button" data-value="fog" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h15M2 10h15M7 14h15M3 18h16"/></svg>霧</button>
+          <button type="button" data-value="rain" aria-pressed="true"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 14a4 4 0 0 1 1-8 6 6 0 0 1 11 1 4 4 0 0 1 2 7M9 13l-2 5m7-5-3 8m7-5-2 5"/></svg>下雨</button>
+          <button type="button" data-value="storm" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15A4.5 4.5 0 0 1 6 6a6 6 0 0 1 11 1 4 4 0 0 1 1 8M13 10l-4 6h5l-3 6"/></svg>雷雨</button>
+          <button type="button" data-value="snow" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20m-3-18 3 3 3-3M9 20l3-3 3 3M3 7l18 10M3 17 21 7M3 11l4-2-1-4m12 14-1-4 4-2M3 13l4 2-1 4M18 5l-1 4 4 2"/></svg>下雪</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>時間</legend>
+        <div class="time-row">
+          <button type="button" class="play" id="live-play" aria-pressed="false">播放一天</button>
+          <input type="range" id="live-hour" min="0" max="23.95" step="0.05" value="12" aria-label="時間">
+          <output id="live-clock" for="live-hour">12:00</output>
+        </div>
+      </fieldset>
+    </div>
+  </div>
+</section>
+
+<section class="band intro" id="features">
   <div class="wrap two">
-    <h2>不只是一張桌布</h2>
+    <h2>和 Miku 一起生活</h2>
+    <figure class="clip">
+      <video src="assets/miku-v4x-genki.mp4" poster="assets/miku-v4x-genki-poster.webp" width="960" height="540" controls muted loop playsinline preload="none" aria-label="Tda式初音ミクV4X 走過房間後雙手握拳、開心跳起來的 App 實際畫面"></video>
+      <figcaption>實際 App 畫面：Tda式初音ミクV4X 走過房間，停下來雙手握拳，開心地蹦了兩下。</figcaption>
+    </figure>
     <div class="prose">
       <p>她會在桌面上走來走去。滑鼠靠近時，她會看過來；戳戳臉、摸摸頭，她都會有反應。牽起她的手，她會跟著游標走；拖曳她時可以把她提起，放手後她會回到地面。</p>
       <p>凌晨一點左右，她會回房、側躺上床並蓋好棉被。你也可以對她說晚安，讓她提早入睡。</p>
@@ -125,84 +194,22 @@
   </div>
 </section>
 
-<section class="streets">
-  <div class="wrap">
-    <h2>七個場景，三種時間</h2>
-    <p class="sub">澀谷十字路口、池袋、秋葉原、新宿、校園走廊、音樂教室，以及 Miku 的房間。在澀谷，路人會在路口等紅燈，綠燈一亮就從四面八方穿越；街景會下雨、下雪，也有車輛與 JR 列車經過。若想節省電力，可以關閉動態效果。</p>
-  </div>
-  <div class="strip" tabindex="0" aria-label="場景圖片，可左右捲動">
-    <figure><img src="assets/shibuya-scramble-dusk.jpg" alt="黃昏的澀谷十字路口" loading="lazy"><figcaption>澀谷十字路口・黃昏</figcaption></figure>
-    <figure><img src="assets/gigo-night.jpg" alt="秋葉原 GiGO 一號館夜景" loading="lazy"><figcaption>秋葉原・夜晚</figcaption></figure>
-    <figure><img src="assets/shinjuku-dusk.jpg" alt="新宿黃昏" loading="lazy"><figcaption>新宿・黃昏</figcaption></figure>
-    <figure><img src="assets/ikebukuro-day.jpg" alt="池袋白天" loading="lazy"><figcaption>池袋・白天</figcaption></figure>
-    <figure><img src="assets/hallway-dusk.jpg" alt="黃昏的校園走廊" loading="lazy"><figcaption>校園走廊・黃昏</figcaption></figure>
-    <figure><img src="assets/musicroom-day.jpg" alt="音樂教室" loading="lazy"><figcaption>音樂教室・白天</figcaption></figure>
-  </div>
-</section>
-
-<section class="live" id="live">
-  <div class="wrap">
-    <h2>親手試試動態背景</h2>
-    <p class="sub">下面就是 App 內的背景引擎，直接在瀏覽器中執行。選擇場景和天氣，再拖曳時間軸，看看光線如何從日出變到深夜。</p>
-  </div>
-  <div class="wrap live-body">
-    <div class="live-frame">
-      <iframe id="live-demo" src="demo/index.html?v=51e8649edac3" title="動態背景示範" loading="lazy"></iframe>
-    </div>
-    <div class="live-controls">
-      <fieldset>
-        <legend>場景</legend>
-        <div class="chips" data-key="scene">
-          <button type="button" data-value="room" aria-pressed="false">Miku 的房間</button>
-          <button type="button" data-value="akihabara" aria-pressed="true">秋葉原</button>
-          <button type="button" data-value="ikebukuro" aria-pressed="false">池袋</button>
-          <button type="button" data-value="shinjuku" aria-pressed="false">新宿</button>
-          <button type="button" data-value="shibuya" aria-pressed="false">澀谷</button>
-          <button type="button" data-value="hallway" aria-pressed="false">校園走廊</button>
-          <button type="button" data-value="musicroom" aria-pressed="false">音樂教室</button>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>天氣</legend>
-        <div class="chips" data-key="weather">
-          <button type="button" data-value="clear" aria-pressed="false">晴天</button>
-          <button type="button" data-value="cloudy" aria-pressed="false">多雲</button>
-          <button type="button" data-value="fog" aria-pressed="false">霧</button>
-          <button type="button" data-value="rain" aria-pressed="true">下雨</button>
-          <button type="button" data-value="storm" aria-pressed="false">雷雨</button>
-          <button type="button" data-value="snow" aria-pressed="false">下雪</button>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>時間</legend>
-        <div class="time-row">
-          <button type="button" class="play" id="live-play" aria-pressed="false">播放一天</button>
-          <input type="range" id="live-hour" min="0" max="23.99" step="0.05" value="12" aria-label="時間">
-          <output id="live-clock" for="live-hour">12:00</output>
-        </div>
-      </fieldset>
-    </div>
-  </div>
-</section>
-
 <section class="band chat">
   <div class="wrap two">
     <h2>聊天，而且記得你</h2>
-    <div>
-      <div class="bubbles" aria-label="對話例子">
-        <p class="you">今天好累</p>
-        <p class="her">辛苦了～要不要讓我哼一首輕快的歌陪你？♪</p>
-      </div>
-      <ul class="facts">
-        <li><b>多語對話。</b>介面支援繁體中文、日本語、English、한국어。她可以用國語、粵語、日語、英語或韓語回覆，也能自動跟著你用的語言。</li>
-        <li><b>像她本人。</b>個性開朗直率，一聊到音樂就停不下來；她會哼歌，但不會引用有版權的歌詞。</li>
-        <li><b>可以選擇個性。</b>活潑、溫柔、安靜，或者自行撰寫，再設定她如何稱呼你。</li>
-        <li><b>長期記憶。</b>她會記住你的喜好與你們之間的關係，也可以逐條刪除她記得的事情。</li>
-        <li><b>看得懂圖片。</b>把圖片拖進聊天視窗即可，但所選模型必須支援圖片輸入。</li>
-        <li><b>語音通話。</b>按下電話按鈕就能開口聊，語音辨識在本機進行，她說話時也可以直接插話。朗讀使用你自己設定的本機語音。</li>
-        <li><b>本機或雲端 AI。</b>預設使用你電腦上的模型；也可以填入自己的 OpenAI 相容雲端服務與 API 金鑰。</li>
-      </ul>
+    <div class="bubbles" aria-label="對話例子">
+      <p class="you">今天好累</p>
+      <p class="her"><img class="sticker" src="assets/miku-stickers.webp" width="1260" height="420" alt="" loading="lazy">辛苦了～要不要讓我哼一首輕快的歌陪你？♪</p>
     </div>
+    <ul class="facts">
+      <li><b>多語對話。</b>介面支援繁體中文、日本語、English、한국어。她可以用國語、粵語、日語、英語或韓語回覆，也能自動跟著你用的語言。</li>
+      <li><b>像她本人。</b>個性開朗直率，一聊到音樂就停不下來；她會哼歌，但不會引用有版權的歌詞。</li>
+      <li><b>可以選擇個性。</b>活潑、溫柔、安靜，或者自行撰寫，再設定她如何稱呼你。</li>
+      <li><b>長期記憶。</b>她會記住你的喜好與你們之間的關係，也可以逐條刪除她記得的事情。</li>
+      <li><b>看得懂圖片。</b>把圖片拖進聊天視窗即可，但所選模型必須支援圖片輸入。</li>
+      <li><b>語音通話。</b>按下電話按鈕就能開口聊，語音辨識在本機進行，她說話時也可以直接插話。朗讀使用你自己設定的本機語音。</li>
+      <li><b>本機或雲端 AI。</b>預設使用你電腦上的模型；也可以填入自己的 OpenAI 相容雲端服務與 API 金鑰。</li>
+    </ul>
   </div>
 </section>
 
@@ -212,7 +219,7 @@
     <ul class="facts">
       <li><b>節日與紀念日。</b>她記得自己的生日、Miku Day、聖誕節、新年和夏日祭典，也記得你們第一次見面的日子。魔法未來、未來有你、MIKU EXPO 與 SNOW MIKU 的日期每 3 天從官方來源確認一次。</li>
       <li><b>手帳與日記。</b>每晚睡前，她會把今天的事寫進日記，你可以在「Miku 的手帳」裡翻閱。</li>
-      <li><b>歌曲知識庫。</b>內建 200 首查證過的初音未來歌曲，附作者、年份與原版連結。macOS 可連接 <a href="https://39wiki.mikutool.com/knowledge?lang=zh-TW">MikuWiki AIMCP</a> 查歌與更新曲庫。你也能在聊天裡請她打開 YouTube、Spotify 或 Apple Music。</li>
+      <li><b>歌曲知識庫。</b>內建 200 首查證過的初音未來歌曲，附作者、年份與原版連結。macOS 可連接 <a href="https://39wiki.mikutool.com/knowledge?lang=zh-TW">39Wiki AIMCP</a> 查歌與更新曲庫。你也能在聊天裡請她打開 YouTube、Spotify 或 Apple Music。</li>
       <li><b>回憶相簿。</b>拍下當下的 Miku 與場景，加上標題和小記，留作你們的共同回憶。</li>
       <li><b>小遊戲。</b>猜拳、Vocaloid 歌曲問答、跟著節拍打拍子，在聊天裡說一聲就能開始。</li>
       <li><b>偶爾主動找你。</b>開啟「隨機小事件」後，她會不定時哼歌、問你問題，或找你一起玩。</li>
@@ -232,46 +239,84 @@
 </section>
 
 <section class="band install" id="install">
+  <span id="windows" aria-hidden="true"></span>
   <div class="wrap two">
     <h2>安裝</h2>
     <div class="platforms">
-    <h3 class="platform">macOS <span class="tag">0.3.2</span></h3>
-    <p class="platform-note">0.3.2 改善了牽手走路、放手停下和拖曳的動作，也調整了 V4X 喝飲料、摀嘴笑與打噴嚏的姿勢。 <a href="https://github.com/miku2339/miku_desktop/releases/tag/v0.3.2">查看 0.3.2 版本說明</a></p>
-    <ol class="steps">
-      <li>
-        <h4>下載 MikuDesktop</h4>
-        <p>從 <a href="https://github.com/miku2339/miku_desktop/releases/download/v0.3.2/MikuDesktop-macOS.zip">GitHub Releases</a> 下載 <code>MikuDesktop-macOS.zip</code>，解壓後把 App 移到「應用程式」。App 內附 Tda式初音ミクV4X，不用另外下載模型。想自己從原始碼建置，見 <a href="https://github.com/miku2339/miku_desktop#安裝與建置">GitHub 安裝指引</a>。首次啟動預設使用 Tda式初音ミクV4X，升級時會保留你原本選擇的角色。</p>
-      </li>
-      <li>
-        <h4>允許開啟</h4>
+      <div class="platform-links"><a href="#install">macOS</a><a href="#windows">Windows 預覽版</a></div>
+      <div class="mac">
+        <h3 class="platform">macOS <span class="tag">0.3.2</span></h3>
+        <p class="platform-note">0.3.2 改善了牽手走路、放手停下和拖曳的動作，也調整了 V4X 喝飲料、摀嘴笑與打噴嚏的姿勢。 <a href="https://github.com/miku2339/mikudesktop/releases/tag/v0.3.2">查看 0.3.2 版本說明</a></p>
+        <ol class="steps">
+          <li>
+            <h4>下載 MikuDesktop</h4>
+            <p>從 <a href="https://github.com/miku2339/mikudesktop/releases/download/v0.3.2/MikuDesktop-macOS.zip">GitHub Releases</a> 下載 <code>MikuDesktop-macOS.zip</code>，解壓後把 App 移到「應用程式」。App 內附 Tda式初音ミクV4X，不用另外下載模型。想自己從原始碼建置，見 <a href="https://github.com/miku2339/mikudesktop#安裝與建置">GitHub 安裝指引</a>。首次啟動預設使用 Tda式初音ミクV4X，升級時會保留你原本選擇的角色。</p>
+          </li>
+          <li>
+            <h4>允許開啟</h4>
+            <p>App 尚未經過 Apple 公證，第一次開啟時 macOS 可能會阻擋。前往「系統設定 → 隱私權與安全性」，按「仍要打開」。</p>
+          </li>
+          <li>
+            <h4>準備 AI</h4>
+            <p>本機：安裝並啟動 <a href="https://github.com/jundot/omlx">oMLX</a>，載入一個模型。預設是 Qwen3.5-0.8B；如果記憶體足夠，較大的模型會有更好的對話表現。雲端：準備自己的 OpenAI 相容端點（需為 HTTPS）、模型 ID 與 API 金鑰。</p>
+          </li>
+          <li>
+            <h4>連線，開始聊天</h4>
+            <p>按一下選單列的 ♪，進入「設定 → 本機 AI」，選擇 AI 來源並填好端點與模型，再按「測試連線」。場景和角色不需要 AI 也能使用。</p>
+          </li>
+        </ol>
+      </div>
+      <div class="windows">
+        <h3 class="platform">Windows <span class="tag">預覽版</span></h3>
+        <p class="platform-note">Windows 版仍在預覽階段，尚未提供正式安裝檔。預覽版內附 Animasa 角色。已在 Windows 11 的單螢幕遠端桌面驗證桌面顯示、聊天與相簿拍照。麥克風、通話、Windows 10、多螢幕及安裝程式仍待驗收。</p>
+        <p class="platform-note">你可以依下列步驟自行建置。若 <a href="https://github.com/miku2339/mikudesktop/actions/workflows/windows-build.yml">GitHub Actions</a> 上有剛完成的建置，也可登入 GitHub 下載 <code>miku-desktop-windows-x64</code> 測試 ZIP。測試檔保留 3 天，執行檔未簽章。</p>
+        <ol class="steps">
+          <li>
+            <h4>取得 windows 分支</h4>
+            <p>準備 Windows 10／11 x64、WebView2 Runtime、Rust（MSVC）與 Visual Studio Build Tools 的「使用 C++ 的桌面開發」，再 clone 倉庫的 <code>windows</code> 分支。</p>
+          </li>
+          <li>
+            <h4>建置並執行</h4>
+            <p>依照 <a href="https://github.com/miku2339/mikudesktop/blob/windows/windows/README.md">Windows 說明</a>執行 <code>windows/scripts/fetch-model.ps1</code> 取得備用角色，再到 <code>windows/src-tauri</code> 執行 <code>cargo build --locked</code>。Tda 模型可在設定中選取作者原始 ZIP 匯入。</p>
+          </li>
+          <li>
+            <h4>準備 AI，開始聊天</h4>
+            <p>安裝 <a href="https://ollama.com/">Ollama</a> 並下載一個模型，在設定裡選擇它；也可以填入自己的雲端端點、模型與金鑰。之後從系統匣或桌面控制列開啟聊天。</p>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band faq" id="faq">
+  <div class="wrap two">
+    <h2>常見問題</h2>
+    <div class="qa">
+      <details>
+        <summary>打開時 macOS 說「無法確認開發者」？</summary>
         <p>App 尚未經過 Apple 公證，第一次開啟時 macOS 可能會阻擋。前往「系統設定 → 隱私權與安全性」，按「仍要打開」。</p>
-      </li>
-      <li>
-        <h4>準備 AI</h4>
-        <p>本機：安裝並啟動 <a href="https://github.com/jundot/omlx">oMLX</a>，載入一個模型。預設是 Qwen3.5-0.8B；如果記憶體足夠，較大的模型會有更好的對話表現。雲端：準備自己的 OpenAI 相容端點（需為 HTTPS）、模型 ID 與 API 金鑰。</p>
-      </li>
-      <li>
-        <h4>連線，開始聊天</h4>
-        <p>按一下選單列的 ♪，進入「設定 → 本機 AI」，選擇 AI 來源並填好端點與模型，再按「測試連線」。場景和角色不需要 AI 也能使用。</p>
-      </li>
-    </ol>
-    <h3 class="platform" id="windows">Windows <span class="tag">預覽版</span></h3>
-    <p class="platform-note">Windows 版仍在預覽階段，尚未提供正式安裝檔。預覽版內附 Animasa 角色。已在 Windows 11 的單螢幕遠端桌面驗證桌面顯示、聊天與相簿拍照。麥克風、通話、Windows 10、多螢幕及安裝程式仍待驗收。</p>
-    <p class="platform-note">你可以依下列步驟自行建置。若 <a href="https://github.com/miku2339/miku_desktop/actions/workflows/windows-build.yml">GitHub Actions</a> 上有剛完成的建置，也可登入 GitHub 下載 <code>miku-desktop-windows-x64</code> 測試 ZIP。測試檔保留 3 天，執行檔未簽章。</p>
-    <ol class="steps">
-      <li>
-        <h4>取得 windows 分支</h4>
-        <p>準備 Windows 10／11 x64、WebView2 Runtime、Rust（MSVC）與 Visual Studio Build Tools 的「使用 C++ 的桌面開發」，再 clone 倉庫的 <code>windows</code> 分支。</p>
-      </li>
-      <li>
-        <h4>建置並執行</h4>
-        <p>依照 <a href="https://github.com/miku2339/miku_desktop/blob/windows/windows/README.md">Windows 說明</a>執行 <code>windows/scripts/fetch-model.ps1</code> 取得備用角色，再到 <code>windows/src-tauri</code> 執行 <code>cargo build --locked</code>。Tda 模型可在設定中選取作者原始 ZIP 匯入。</p>
-      </li>
-      <li>
-        <h4>準備 AI，開始聊天</h4>
-        <p>安裝 <a href="https://ollama.com/">Ollama</a> 並下載一個模型，在設定裡選擇它；也可以填入自己的雲端端點、模型與金鑰。之後從系統匣或桌面控制列開啟聊天。</p>
-      </li>
-    </ol>
+      </details>
+      <details>
+        <summary>需要網路嗎？</summary>
+        <p>場景、角色和本機 AI 聊天都可以離線使用。天氣、官方活動日期、檢查更新和雲端 AI 才需要網路。</p>
+      </details>
+      <details>
+        <summary>該用哪個 AI？</summary>
+        <p>想全部留在這台 Mac：安裝 <a href="https://github.com/jundot/omlx">oMLX</a>，先用預設的小模型，記憶體夠再換大一點的，對話會更自然。想省事：在設定選「雲端」，填入你自己的 OpenAI 相容服務與 API 金鑰。</p>
+      </details>
+      <details>
+        <summary>我的聊天和記憶存在哪裡？可以刪除嗎？</summary>
+        <p>在 macOS 上，資料存在 <code>~/Library/Application Support/MikuDesktop/</code>，不會上傳到本專案。她記得的事可以在「Miku 的手帳」逐條刪除，也可以重設全部記憶；重設前會保留一份可以還原的備份。</p>
+      </details>
+      <details>
+        <summary>更新會清掉資料嗎？</summary>
+        <p>不會。先結束 Miku Desktop，再用新版 App 替換舊的，聊天、記憶、日記、相簿和設定都會保留。App 每天會檢查一次新版本，有新版時選單列的 ♪ 會出現小圓點。</p>
+      </details>
+      <details>
+        <summary>可以換角色嗎？</summary>
+        <p>可以。在「手帳 → 設定 → 角色」切換 Tda式初音ミクV4X、經典服裝 Tda 或 Animasa 模型，也能匯入相容的 PMX 角色。</p>
+      </details>
     </div>
   </div>
 </section>
@@ -282,10 +327,9 @@
   <div class="wrap">
     <p><b>非官方同人作品。</b>初音ミク是 Crypton Future Media, INC. 的角色，本專案與 Crypton Future Media、Project SEKAI、OTOIRO 及 JR East 均無隸屬關係，並依照 <a href="https://piapro.jp/license/character_guideline">Piapro 角色使用指引</a>進行非商業使用。</p>
     <p><b>角色模型。</b>「Tda式初音ミクV4X」由 Tda 製作，經作者同意隨本專案 GitHub Releases 的 App 免費發布；感謝ナルパジン協助聯繫。模型的原始使用規約隨 App 附上並繼續適用，單獨下載請到<a href="https://bowlroll.net/file/146088">作者原始配布頁</a>。</p>
-    <p>本專案原創程式碼採 <a href="https://github.com/miku2339/miku_desktop/blob/main/LICENSE">PolyForm Noncommercial 1.0.0 非商業授權</a>，可依條款作非商業使用、修改與散布。部分背景以 AnimeGANv2 轉換，只限非商業使用。澀谷十字路口與秋葉原場景以作者自己拍攝的相片為參考，用 AI 繪製；畫面中的招牌及廣告屬各自擁有者。App 內備用的澀谷車站背景改編自 Mister0124 的 <a href="https://commons.wikimedia.org/wiki/File:JR_Shibuya_Station_Hachiko_Gates.jpg">JR Shibuya Station Hachiko Gates</a>，以 <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> 發布。其他素材的來源與條件見 <a href="https://github.com/miku2339/miku_desktop/blob/main/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES</a>。</p>
+    <p>本專案原創程式碼採 <a href="https://github.com/miku2339/mikudesktop/blob/main/LICENSE">PolyForm Noncommercial 1.0.0 非商業授權</a>，可依條款作非商業使用、修改與散布。部分背景以 AnimeGANv2 轉換，只限非商業使用。澀谷十字路口與秋葉原場景以作者自己拍攝的相片為參考，用 AI 繪製；畫面中的招牌及廣告屬各自擁有者。App 內備用的澀谷車站背景改編自 Mister0124 的 <a href="https://commons.wikimedia.org/wiki/File:JR_Shibuya_Station_Hachiko_Gates.jpg">JR Shibuya Station Hachiko Gates</a>，以 <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> 發布。其他素材的來源與條件見 <a href="https://github.com/miku2339/mikudesktop/blob/main/THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES</a>。</p>
   </div>
 </footer>
-
-<script src="script.js?v=c7ffda47ce09"></script>
+<script src="script.js?v=151ad16b2eaf"></script>
 </body>
 </html>
