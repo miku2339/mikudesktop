@@ -113,7 +113,7 @@
     <h1><span class="line">Miku lives</span> <span class="line">on your desktop</span></h1>
     <p class="lede">Take Miku’s hand or tell her about your day. The light in her room follows your clock, from sunrise to midnight.</p>
     <div class="cta-row">
-      <a class="btn primary" href="https://github.com/miku2339/mikudesktop/releases/download/v0.3.2/MikuDesktop-macOS.zip"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download for macOS <span class="version">0.3.2</span></a>
+      <a class="btn primary" href="https://github.com/miku2339/mikudesktop/releases/latest/download/MikuDesktop-macOS.zip"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download for macOS <span class="version">0.3.3</span></a>
       <a class="btn ghost" href="#windows"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 21 2v20L3 19.5zM3 12h18M11 4v16"/></svg>Windows preview</a>
     </div>
     <p class="req">Free · Apple silicon Mac · <span class="requirement">macOS 13 or later</span> <a href="#install">Installation guide</a></p>
@@ -181,7 +181,7 @@
     <div class="prose">
       <p>She walks around your desktop on her own. Move the pointer close and she'll look your way; poke her cheek or pat her head and she'll respond. Hold her hand and she'll follow your pointer. Pick her up by dragging her, then let go and she'll land back on the ground.</p>
       <p>At around 1:00 a.m., she returns to her room, lies on her side in bed, and tucks herself under the covers. Say good night and she can go to sleep earlier.</p>
-      <p>On macOS, the app opens with Tda式初音ミクV4X, made by Tda. In Notebook → Settings → Character you can switch to the classic outfit or the Animasa model, or import a compatible PMX character.</p>
+      <p>On macOS, Miku appears as Tda式初音ミクV4X by Tda. You can import the classic Tda outfit or a compatible PMX model in Notebook → Settings → Character.</p>
       <p>On rainy days she carries a clear umbrella, at tea time she has a drink in hand, and now and then she fans herself, hugs a leek, or waves glowsticks. On holidays she wears a hat for the occasion. Put on some music and she rests a hand on her headset and moves to the beat.</p>
     </div>
   </div>
@@ -238,12 +238,12 @@
     <div class="platforms">
       <div class="platform-links"><a href="#install">macOS</a><a href="#windows">Windows preview</a></div>
       <div class="mac">
-        <h3 class="platform">macOS <span class="tag">0.3.2</span></h3>
-        <p class="platform-note">Version 0.3.2 improves how Miku matches her steps to your pointer, stops when you let go, and reacts when you pick her up. It also refines the V4X poses for drinking, laughing and sneezing. <a href="https://github.com/miku2339/mikudesktop/releases/tag/v0.3.2">Read the 0.3.2 release notes</a></p>
+        <h3 class="platform">macOS <span class="tag">0.3.3</span></h3>
+        <p class="platform-note">The macOS release includes only V4X, with permission from Tda. If you used the bundled Animasa model, upgrading switches you to V4X. <a href="https://github.com/miku2339/mikudesktop/releases/tag/v0.3.3">Read the 0.3.3 release notes</a></p>
         <ol class="steps">
           <li>
             <h4>Download MikuDesktop</h4>
-            <p>Download <code>MikuDesktop-macOS.zip</code> from <a href="https://github.com/miku2339/mikudesktop/releases/download/v0.3.2/MikuDesktop-macOS.zip">GitHub Releases</a>, unzip it, and move the app to your Applications folder. Tda式初音ミクV4X is included, so there is no separate model to download. To build from source instead, follow the <a href="https://github.com/miku2339/mikudesktop/blob/main/README.en.md#install-and-build">GitHub installation instructions</a>. Tda式初音ミクV4X is the default on first launch, and upgrades keep your selected character.</p>
+            <p>Download <code>MikuDesktop-macOS.zip</code> from <a href="https://github.com/miku2339/mikudesktop/releases/latest/download/MikuDesktop-macOS.zip">GitHub Releases</a>, unzip it, and move the app to your Applications folder. Tda式初音ミクV4X is included, so there is no separate model to download. To build from source instead, follow the <a href="https://github.com/miku2339/mikudesktop/blob/main/README.en.md#install-and-build">GitHub installation instructions</a>. Tda式初音ミクV4X is the default on first launch, and upgrades preserve your imported models.</p>
           </li>
           <li>
             <h4>Allow the app to open</h4>
@@ -261,7 +261,7 @@
       </div>
       <div class="windows">
         <h3 class="platform">Windows <span class="tag">Preview</span></h3>
-        <p class="platform-note">Windows is in preview. The official installer has yet to be released. The preview includes the Animasa character. Desktop rendering, chat and album photos were verified in a single-display Windows 11 Remote Desktop session. Microphone, calls, Windows 10, multiple displays and the installer are pending validation.</p>
+        <p class="platform-note">The Windows preview starts with a 2D illustration. You can import the original classic Tda ZIP in Settings. An official installer is not yet available.</p>
         <p class="platform-note">Follow the steps below to build from source. When a fresh <a href="https://github.com/miku2339/mikudesktop/actions/workflows/windows-build.yml">GitHub Actions build</a> is available, sign in to GitHub to download the <code>miku-desktop-windows-x64</code> test ZIP. Build artifacts expire after 3 days, and the executable is unsigned.</p>
         <ol class="steps">
           <li>
@@ -270,7 +270,7 @@
           </li>
           <li>
             <h4>Build and run</h4>
-            <p>Follow the <a href="https://github.com/miku2339/mikudesktop/blob/windows/windows/README.md">Windows guide (in Chinese)</a>: run <code>windows/scripts/fetch-model.ps1</code> to get the fallback character, then run <code>cargo build --locked</code> in <code>windows/src-tauri</code>. You can import the Tda model in Settings by selecting the author's original ZIP.</p>
+            <p>Follow the <a href="https://github.com/miku2339/mikudesktop/blob/windows/windows/README.md">Windows guide (in Chinese)</a> and run <code>cargo build --locked</code> in <code>windows/src-tauri</code>, then import the original ZIP for the classic Tda model in Settings.</p>
           </li>
           <li>
             <h4>Prepare your AI and start chatting</h4>
@@ -308,7 +308,7 @@
       </details>
       <details>
         <summary>Can I change the character?</summary>
-        <p>Yes. In Notebook → Settings → Character you can switch between Tda式初音ミクV4X, the classic-outfit Tda model and the Animasa model, or import a compatible PMX character.</p>
+        <p>Yes. On macOS, switch between V4X and imported models in Notebook → Settings → Character. To use Animasa, import <code>初音ミクVer2.pmd</code> from your original MMD distribution with <code>eyeM2.bmp</code> in the same folder.</p>
       </details>
     </div>
   </div>

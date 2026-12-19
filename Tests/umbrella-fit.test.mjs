@@ -317,8 +317,8 @@ function placeAnimasaDrink(rig, yaw) {
   return props.hand.drink;
 }
 
-test('Animasa reaches the lip with the straw facing front and while turning', () => {
-  const animasa = new URL('../Wallpaper/assets/companion-model/miku_v2.pmd', import.meta.url);
+const animasa = process.env.MIKU_ANIMASA_TEST_MODEL_PATH;
+test('Animasa reaches the lip with the straw facing front and while turning', { skip: !animasa }, () => {
   let firstTip;
   for (const yaw of [0, -0.45, 0.45]) {
     const rig = loadRig(animasa);

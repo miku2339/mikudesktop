@@ -9,7 +9,7 @@ const source = fs.readFileSync(new URL('../Wallpaper/companion/model-loader.js',
   .replace(/^import .*;\n/gm, '')
   .replace('export async function loadCompanionModel', 'async function loadCompanionModel');
 
-function loadSelection(character, bytes) {
+function loadSelection(character, bytes, options = {}) {
   class LoadingManager {
     itemStart() {}
     itemEnd() { this.onLoad(); }
@@ -24,10 +24,10 @@ function loadSelection(character, bytes) {
     globalThis: { crypto: webcrypto },
     applyFaceStyle: (model, options) => { model.faceStyle = options; },
     window: { location: { search: `?character=${character}` } },
-    fetch: async () => ({
+    fetch: options.fetch ?? (async () => ({
       ok: true,
       arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-    })
+    }))
   };
   const load = Function(...Object.keys(bindings), `${source}\nreturn loadCompanionModel;`)(...Object.values(bindings));
   return load();
@@ -53,4 +53,42 @@ test('only the exact author-original PMX shares the built-in V4X profile when im
   assert.equal(other.userData.isTdaV4X, undefined);
   assert.equal(other.faceStyle, undefined);
   assert.notDeepEqual(other.data.materials, builtIn.data.materials);
+});
+
+test('no model uses the portrait without requesting model assets', async () => {
+  const requests = [];
+  const result = await loadSelection('none', null, { fetch: async url => requests.push(url) });
+  assert.equal(result, null);
+  assert.deepEqual(requests, []);
+});
+
+test('only an explicit selection requests the private PMD, never the old bundled file', async () => {
+  for (const selection of ['tda-v4x', 'tda', 'custom', 'animasa', 'unknown']) {
+    const requests = [];
+    const result = await loadSelection(selection, null, {
+      fetch: async url => {
+        requests.push(url);
+        return { status: url.endsWith('.pmd') ? 403 : 404 };
+      }
+    });
+    assert.equal(result, null);
+    assert.deepEqual(requests.filter(url => url.endsWith('.pmd')), selection === 'animasa'
+      ? ['../assets/companion-model/animasa/miku_v2.pmd'] : []);
+    assert.ok(requests.includes('../assets/companion-model/tda-v4x/miku.pmx'));
+  }
+});
+
+test('missing PMD or invalid custom PMX recovers with the approved V4X', { skip: !v4xPath }, async () => {
+  const bytes = fs.readFileSync(v4xPath);
+  for (const selection of ['animasa', 'custom']) {
+    const result = await loadSelection(selection, null, {
+      fetch: async url => {
+        if (url.endsWith('.pmd')) return { status: 403 };
+        if (url.includes('/custom/')) return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
+        return { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+      }
+    });
+    assert.equal(result.url, '../assets/companion-model/tda-v4x/miku.pmx');
+    assert.equal(result.model.userData.isTdaV4X, true);
+  }
 });

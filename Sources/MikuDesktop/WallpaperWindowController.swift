@@ -39,7 +39,7 @@ final class WallpaperWindowController: NSObject, WKNavigationDelegate, WKScriptM
     private var backgroundWebView: WKWebView!
     private let characterPageURL: URL
     private var characterURL: URL {
-        characterPageURL.appending(queryItems: [URLQueryItem(name: "character", value: CharacterModelStore.currentModel.rawValue)])
+        characterPageURL.appending(queryItems: [URLQueryItem(name: "character", value: CharacterModelStore.currentModel?.rawValue ?? "none")])
     }
     private let backgroundURL: URL
 

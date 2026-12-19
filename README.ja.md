@@ -6,13 +6,15 @@ macOS のデスクトップに住む初音ミク。動く東京の街並みを�
 
 [Miku Desktop 公式サイト](https://desktop.mikutool.com/ja/)（機能紹介・動く背景のデモ）
 
-[**macOS 版をダウンロード**](https://github.com/miku2339/miku_desktop/releases/latest)
+[**macOS 版をダウンロード**](https://github.com/miku2339/mikudesktop/releases/latest)
 
 ## 標準キャラクターと謝辞
 
-GitHub Releases 向けの V4X 同梱版では、**Tda式初音ミクV4X** が標準キャラクターです。モデルを制作し、アプリへの同梱と無償配布をご許可くださった **Tda** 様、許諾の確認を取り次いでくださった **ナルパジン** 様に感謝いたします。 [モデルの配布元](https://bowlroll.net/file/146088)
+macOS v0.3.3 の GitHub Releases 向け V4X 同梱版では、**Tda式初音ミクV4X** が標準キャラクターです。モデルを制作し、アプリへの同梱と無償配布をご許可くださった **Tda** 様、許諾の確認を取り次いでくださった **ナルパジン** 様に感謝いたします。 [モデルの配布元](https://bowlroll.net/file/146088)
 
 新規ユーザーの初回起動時には V4X が表示されます。**手帳 → 設定 → キャラクター** からモデルを切り替えられます。V4X の元の利用規約はアプリに同梱され、引き続き適用されます。 [サードパーティ素材と利用条件](THIRD_PARTY_NOTICES.md)
+
+[Windows プレビュー版](https://github.com/miku2339/mikudesktop/blob/windows/windows/README.md)の初回起動時は 2D の立ち絵が表示されます。クラシック衣装の Tda モデルを使うには、[作者の配布元](https://bowlroll.net/file/16344)からオリジナルの ZIP を入手し、設定から読み込んでください。正式インストーラーは未公開です。
 
 ![夕暮れの渋谷スクランブル交差点の背景](Wallpaper/assets/scenes/shibuya-scramble-dusk.jpg)
 
@@ -78,8 +80,8 @@ GitHub Releases 向けの V4X 同梱版では、**Tda式初音ミクV4X** が標
 ## インストールとビルド
 
 ```sh
-git clone https://github.com/miku2339/miku_desktop.git
-cd miku_desktop
+git clone https://github.com/miku2339/mikudesktop.git
+cd mikudesktop
 ./scripts/install-app.sh
 ```
 
@@ -116,7 +118,7 @@ Miku Desktop を終了してからアプリを置き換えてください。会�
 ./scripts/build-app.sh --public --v4x-archive "/path/to/Tda式初音ミクV4X_Ver1.00.zip"
 ```
 
-`../outputs/MikuDesktop-macOS.zip` が生成されます。アプリには V4X の元の PMX、表示に必要なテクスチャ、利用規約が含まれます。この同梱版の個別許諾は、本プロジェクトの GitHub Releases での無償配布に適用されます。一般共有用の `./scripts/build-app.sh --public` には Animasa モデルが含まれます。
+`../outputs/MikuDesktop-macOS.zip` が生成されます。アプリには V4X の元の PMX、表示に必要なテクスチャ、利用規約が含まれます。この同梱版の個別許諾は、本プロジェクトの GitHub Releases での無償配布に適用されます。一般共有用の `./scripts/build-app.sh --public` は、`--v4x-archive` を指定しない場合、キャラクターモデルを含みません。
 
 GitHub Release のタグは `v` と `Info.plist` のバージョン番号を組み合わせ、`MikuDesktop-macOS.zip` を添付します。正式版とアプリのアップロードが完了すると、更新通知に表示されます。
 
@@ -128,7 +130,7 @@ GitHub Release のタグは `v` と `Info.plist` のバージョン番号を組�
 2. **手帳 → 設定 → キャラクター** を開き、**Tda ZIP をインポート…** から ZIP を選択します。
 3. インポート後、デスクトップのキャラクターがすぐに Tda に切り替わります。モデルと作者の利用規約はこの Mac に保存され、App を更新しても引き継がれます。
 
-**手帳 → 設定 → キャラクター** から、同梱の V4X、Animasa、インポート済みのモデルに切り替えられます。
+**手帳 → 設定 → キャラクター** から、同梱の V4X とインポート済みモデルを切り替えられます。macOS では MMD の元の配布物から `初音ミクVer2.pmd` を明示的に読み込めます。同じフォルダーに `eyeM2.bmp` が必要です。あにまさ式モデルの同梱や自動ダウンロードはありません。更新時、未インポートの旧内蔵あにまさ式モデルは使用せず、利用可能な V4X に切り替わります。
 
 **PMX を読み込む…** から対応するカスタムキャラクターを選べます。モデルからテクスチャへの相対パスを維持してください。別の PMX を読み込むと、前のカスタムキャラクターが置き換わります。
 

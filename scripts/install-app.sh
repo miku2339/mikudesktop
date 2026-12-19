@@ -75,7 +75,6 @@ if [[ "$skip_tda" == false ]]; then
     python3 "$project_root/scripts/import-tda-model.py" --user
   fi
 fi
-"$project_root/scripts/fetch-model.sh"
 build_args=(--public)
 if [[ -n "$v4x_archive" ]]; then
   build_args+=(--v4x-archive "$v4x_archive")

@@ -33,6 +33,13 @@ enum CharacterModelStore {
     static let selectionKey = "selectedCharacterModel"
     private static let originalSHA256 = "79baabda41248efe06a3e401ae137f34ce8a20b73db6f76c9039ff9c6b673f92"
     private static let v4xSHA256 = "c7036712a1168a1558f61c1256a61c94574878451e02e8a0b6fb8ef945c6bfba"
+    private static let animasaSHA256 = "45a5a2fb897266a1b371b30cf53ed9435d375ddea9fce7f095bba2739b9bdae5"
+    private static let animasaTextureSHA256: Set<String> = [
+        "e06a54dd26028bd5f049f8938f8326bfe772f4db66117531a4ef9142fd4cf7d5",
+        "a318f2d5bd22e3ac3a5b8cab4021fd68e25042e7730e8c04720cee68e3548565"
+    ]
+    static let animasaModelFilename = "miku_v2.pmd"
+    static let animasaTextureFilename = "eyeM2.bmp"
     private static let importLock = NSLock()
     private static let requiredFiles: Set<String> = [
         "miku.pmx", "body00_s.bmp", "body01_s.bmp", "body02_MikuAp.tga", "hair_MikuAp.png", "hair_s.bmp",
@@ -57,11 +64,15 @@ enum CharacterModelStore {
     }
 
     static func bundledDirectory(for model: Model, wallpaper: URL?) -> URL? {
-        wallpaper?.appendingPathComponent("assets/companion-model/\(model.rawValue)", isDirectory: true)
+        guard model != .animasa else { return nil }
+        return wallpaper?.appendingPathComponent("assets/companion-model/\(model.rawValue)", isDirectory: true)
     }
 
     static func hasModel(_ model: Model, in root: URL?) -> Bool {
         guard let root, isDirectory(root) else { return false }
+        if model == .animasa {
+            return (try? verifiedAnimasaFiles(model: root.appendingPathComponent(animasaModelFilename))) != nil
+        }
         if model == .v4x, !isDirectory(root.appendingPathComponent("tex")) { return false }
         let names = model == .v4x ? v4xRenderFiles : ["miku.pmx"]
         return names.allSatisfy { name in
@@ -78,18 +89,20 @@ enum CharacterModelStore {
     static func availableModels(wallpaper: URL? = Bundle.main.resourceURL?.appendingPathComponent("Wallpaper"),
                                 models: URL = directory.deletingLastPathComponent()) -> [Model] {
         Model.allCases.filter { model in
-            model == .animasa || hasModel(model, in: importedDirectory(for: model, models: models))
+            hasModel(model, in: importedDirectory(for: model, models: models))
                 || hasModel(model, in: bundledDirectory(for: model, wallpaper: wallpaper))
         }
     }
 
-    static func resolveSelection(_ stored: String?, available: [Model], isExistingUser: Bool) -> Model {
+    static func resolveSelection(_ stored: String?, available: [Model], isExistingUser: Bool) -> Model? {
         if let stored, let model = Model(rawValue: stored), available.contains(model) { return model }
+        if stored == Model.animasa.rawValue, available.contains(.v4x) { return .v4x }
         if available.contains(.classic) { return .classic }
-        return stored == nil && !isExistingUser && available.contains(.v4x) ? .v4x : .animasa
+        if stored == nil, isExistingUser, available.contains(.animasa) { return .animasa }
+        return available.first
     }
 
-    static var currentModel: Model {
+    static var currentModel: Model? {
         resolveSelection(UserDefaults.standard.string(forKey: selectionKey), available: availableModels(),
                          isExistingUser: hasExistingUserData)
     }
@@ -101,9 +114,13 @@ enum CharacterModelStore {
         }
     }
 
-    static func initializeSelection() {
-        guard UserDefaults.standard.object(forKey: selectionKey) == nil else { return }
-        UserDefaults.standard.set(currentModel.rawValue, forKey: selectionKey)
+    static func initializeSelection(defaults: UserDefaults = .standard, available: [Model] = availableModels(),
+                                    isExistingUser: Bool = hasExistingUserData) {
+        let stored = defaults.string(forKey: selectionKey)
+        guard stored == nil || stored == Model.animasa.rawValue,
+              let model = resolveSelection(stored, available: available, isExistingUser: isExistingUser),
+              stored != model.rawValue else { return }
+        defaults.set(model.rawValue, forKey: selectionKey)
     }
 
     static func select(_ model: Model) {
@@ -120,7 +137,7 @@ enum CharacterModelStore {
         guard let size = try archive.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               size > 0, size <= 12 * 1_024 * 1_024 else { throw ImportError.invalidArchive }
         let data = try Data(contentsOf: archive)
-        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let digest = sha256(data)
         let model: Model
         switch digest {
         case originalSHA256: model = .classic
@@ -178,6 +195,48 @@ enum CharacterModelStore {
             return "ReadMe_金子卵黄.txt"
         }
         return name
+    }
+
+    static func importAnimasa(from source: URL, destination: URL = importedDirectory(for: .animasa)) throws {
+        importLock.lock()
+        defer { importLock.unlock() }
+        guard source.lastPathComponent == "初音ミクVer2.pmd" else { throw ImportError.invalidContents }
+        let model = try verifiedAnimasaFiles(model: source)
+
+        let files = FileManager.default
+        let parent = destination.deletingLastPathComponent()
+        let temporary = parent.appendingPathComponent(".pmd-import-\(UUID().uuidString)", isDirectory: true)
+        let staged = temporary.appendingPathComponent("model", isDirectory: true)
+        defer { try? files.removeItem(at: temporary) }
+        try files.createDirectory(at: staged, withIntermediateDirectories: true)
+        try model.pmd.write(to: staged.appendingPathComponent(animasaModelFilename))
+        try model.texture.write(to: staged.appendingPathComponent(animasaTextureFilename))
+        try install(staged: staged, at: destination, temporary: temporary)
+    }
+
+    private static func verifiedAnimasaFiles(model: URL) throws -> (pmd: Data, texture: Data) {
+        let pmd = try readModelFile(model, limit: 8 * 1_024 * 1_024)
+        guard sha256(pmd) == animasaSHA256 else { throw ImportError.invalidContents }
+        let textureURL = model.deletingLastPathComponent().appendingPathComponent(animasaTextureFilename)
+        let texture = try readModelFile(textureURL, limit: 256 * 1_024)
+        guard animasaTextureSHA256.contains(sha256(texture)) else { throw ImportError.invalidContents }
+        return (pmd, texture)
+    }
+
+    private static func readModelFile(_ url: URL, limit: Int) throws -> Data {
+        var currentURL = url
+        currentURL.removeAllCachedResourceValues()
+        let values = try currentURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink == false,
+              let size = values.fileSize, (1...limit).contains(size) else { throw ImportError.invalidContents }
+        let file = try FileHandle(forReadingFrom: currentURL)
+        defer { try? file.close() }
+        guard let data = try file.read(upToCount: limit + 1), data.count == size else { throw ImportError.invalidContents }
+        return data
+    }
+
+    private static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     static func importCustomModel(from source: URL, destination: URL = importedDirectory(for: .custom)) throws {

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Usage: scripts/build-app.sh [--public] [--v4x-archive original.zip]
-#   --public  Leave out the optional Tda／金子卵黄 model so the zip can be shared.
+#   --public  Package only shared assets and, when specified, the approved V4X model.
 #             Without it the build is for local use only and must not be redistributed.
 #   --v4x-archive  With --public, bundle the verified Tda V4X archive in the free app.
 
@@ -54,11 +54,6 @@ staging_app="$staging_root/Miku Desktop.app"
 staging_zip="$staging_root/Miku Desktop.zip"
 trap 'rm -rf "$staging_root"' EXIT
 
-if [[ ! -f "$wallpaper_source/assets/companion-model/miku_v2.pmd" || ! -f "$wallpaper_source/assets/companion-model/eyeM2.bmp" ]]; then
-  echo "Missing Miku model assets. Run scripts/fetch-model.sh first." >&2
-  exit 1
-fi
-
 swift build -c release --package-path "$project_root"
 
 mkdir -p "$staging_app/Contents/MacOS" "$staging_app/Contents/Resources/Wallpaper"
@@ -69,20 +64,26 @@ cp "$project_root/LICENSE" "$staging_app/Contents/Resources/LICENSE"
 cp "$project_root/THIRD_PARTY_NOTICES.md" "$staging_app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 ditto --norsrc "$project_root/Resources/Knowledge" "$staging_app/Contents/Resources/Knowledge"
 ditto --norsrc "$wallpaper_source/companion" "$staging_app/Contents/Resources/Wallpaper/companion"
-ditto --norsrc "$wallpaper_source/assets" "$staging_app/Contents/Resources/Wallpaper/assets"
+# Select shared assets explicitly. A developer checkout may contain private imports.
+assets="$staging_app/Contents/Resources/Wallpaper/assets"
+mkdir -p "$assets"
+cp "$wallpaper_source/assets/miku.png" "$assets/"
+ditto --norsrc "$wallpaper_source/assets/scenes" "$assets/scenes"
 if [[ "$public_build" == true ]]; then
-  rm -rf "$staging_app/Contents/Resources/Wallpaper/assets/companion-model/tda"
-  rm -rf "$staging_app/Contents/Resources/Wallpaper/assets/companion-model/tda-v4x"
-  if [[ -n "$v4x_archive" ]]; then
-    python3 "$project_root/scripts/package-v4x-model.py" \
-      "$v4x_archive" \
-      "$staging_app/Contents/Resources/Wallpaper/assets/companion-model/tda-v4x"
-    echo "Public build: verified Tda V4X model bundled; optional classic Tda model excluded."
-  else
-    echo "Public build: optional Tda models excluded."
+  unexpected="$(find "$staging_app" \( -type l -o -iname '*.pmd' -o -iname '*.pmx' -o -iname 'eyeM2.bmp' -o -iname 'tts-connection.json' -o -iname 'voice-training' \) -print -quit)"
+  if [[ -n "$unexpected" ]]; then
+    echo "Unexpected resource in public build: $unexpected" >&2
+    exit 1
   fi
-elif [[ -d "$wallpaper_source/assets/companion-model/tda" ]]; then
-  echo "Note: this build includes the Tda model. Do not share the zip; use --public for a shareable build." >&2
+  if [[ -n "$v4x_archive" ]]; then
+    python3 "$project_root/scripts/package-v4x-model.py" "$v4x_archive" "$assets/companion-model/tda-v4x"
+  fi
+else
+  for model in tda tda-v4x; do
+    if [[ -d "$wallpaper_source/assets/companion-model/$model" ]]; then
+      ditto --norsrc "$wallpaper_source/assets/companion-model/$model" "$assets/companion-model/$model"
+    fi
+  done
 fi
 chmod 755 "$staging_app/Contents/MacOS/MikuDesktop"
 xattr -cr "$staging_app"

@@ -3892,7 +3892,9 @@ function applyLighting(weights, env) {
 async function loadModel() {
   try {
     const { loadCompanionModel } = await import('./model-loader.js');
-    const { model, url, name } = await loadCompanionModel();
+    const loaded = await loadCompanionModel();
+    if (!loaded) return;
+    const { model, url, name } = loaded;
     state.model = model;
     state.modelURL = url;
     state.modelName = name;

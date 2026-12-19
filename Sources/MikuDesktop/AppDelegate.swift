@@ -110,7 +110,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let server = StaticHTTPServer(rootURL: resourceURL, importedModelURL: CharacterModelStore.directory,
                                       importedV4XModelURL: CharacterModelStore.importedDirectory(for: .v4x),
-                                      customModelURL: CharacterModelStore.importedDirectory(for: .custom))
+                                      customModelURL: CharacterModelStore.importedDirectory(for: .custom),
+                                      importedAnimasaModelURL: CharacterModelStore.importedDirectory(for: .animasa))
         self.server = server
         server.start { [weak self] result in
             DispatchQueue.main.async {
@@ -135,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     controls.onOpenChat = { [weak self] in self?.openChat(nil) }
                     controls.onOpenNotebook = { [weak self] in self?.openNotebook(nil) }
                     self.desktopControlsController = controls
+                    if CharacterModelStore.currentModel == nil { self.openSettings(nil) }
                 case .failure:
                     self.presentStartupError()
                 }

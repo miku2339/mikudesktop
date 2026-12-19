@@ -6,13 +6,15 @@ Hatsune Miku, living on your macOS desktop. She walks around animated Tokyo stre
 
 [Miku Desktop website](https://desktop.mikutool.com/en/) · Features and live background demo
 
-[**Download for macOS**](https://github.com/miku2339/miku_desktop/releases/latest)
+[**Download for macOS**](https://github.com/miku2339/mikudesktop/releases/latest)
 
 ## Default character and thanks
 
-**Tda式初音ミクV4X** is the default character in the V4X bundle for GitHub Releases. Thank you to **Tda** for creating the model and allowing us to include it in the free app, and to **ナルパジン (Narupajin)** for coordinating and confirming permission. [Original model distribution](https://bowlroll.net/file/146088)
+**Tda式初音ミクV4X** is the default character in the macOS v0.3.3 V4X bundle for GitHub Releases. Thank you to **Tda** for creating the model and allowing us to include it in the free app, and to **ナルパジン (Narupajin)** for coordinating and confirming permission. [Original model distribution](https://bowlroll.net/file/146088)
 
 New users see V4X on first launch and can switch models in **Notebook → Settings → Character**. The original V4X terms are included with the app and still apply. [Third-party assets and terms](THIRD_PARTY_NOTICES.md)
+
+The [Windows preview](https://github.com/miku2339/mikudesktop/blob/windows/windows/README.md) starts with a 2D illustration. To use the classic Tda model, download the original ZIP from [the author](https://bowlroll.net/file/16344) and import it in Settings. A Windows installer is not yet available.
 
 ![The Shibuya scramble crossing at dusk](Wallpaper/assets/scenes/shibuya-scramble-dusk.jpg)
 
@@ -78,8 +80,8 @@ Separate floating **Chat / Notebook** buttons, menu bar controls under **♪**, 
 ## Install and build
 
 ```sh
-git clone https://github.com/miku2339/miku_desktop.git
-cd miku_desktop
+git clone https://github.com/miku2339/mikudesktop.git
+cd mikudesktop
 ./scripts/install-app.sh
 ```
 
@@ -116,7 +118,7 @@ For source updates, run `git pull --ff-only` followed by `./scripts/install-app.
 ./scripts/build-app.sh --public --v4x-archive "/path/to/Tda式初音ミクV4X_Ver1.00.zip"
 ```
 
-This creates `../outputs/MikuDesktop-macOS.zip`. The app includes the original V4X PMX, its required textures, and the original terms. The permission for this bundle covers free distribution through this project's GitHub Releases. For general sharing, `./scripts/build-app.sh --public` packages Animasa.
+This creates `../outputs/MikuDesktop-macOS.zip`. The app includes the original V4X PMX, its required textures, and the original terms. The permission for this bundle covers free distribution through this project's GitHub Releases. For general sharing, `./scripts/build-app.sh --public` without `--v4x-archive` includes no character models.
 
 For a GitHub Release, use `v` followed by the version in `Info.plist` as its tag and attach `MikuDesktop-macOS.zip`. Update notices appear once the stable release and its app package are published.
 
@@ -128,7 +130,7 @@ The installer stores the classic outfit model by Tda / 金子卵黄 and its auth
 2. Open **Notebook → Settings → Character**, click **Import Tda ZIP…**, and select the archive.
 3. The desktop character switches to Tda immediately. The model and its authors' terms are stored on this Mac and retained when you update the app.
 
-Switch between bundled V4X, Animasa, and imported models in **Notebook → Settings → Character**.
+Switch between bundled V4X and imported models in **Notebook → Settings → Character**. On macOS, you can explicitly import `初音ミクVer2.pmd` from the original MMD distribution, with `eyeM2.bmp` in the same folder. Animasa is neither bundled nor downloaded automatically. Upgrades replace an unimported legacy bundled Animasa selection with V4X when available.
 
 Use **Import PMX…** to choose a compatible custom character. Keep the texture paths relative to the model. Importing another PMX replaces the previous custom character.
 

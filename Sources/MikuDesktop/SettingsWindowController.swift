@@ -55,6 +55,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
     private let characterModelPopup = NSPopUpButton()
     private let characterModelImportButton = MikuPillButton(frame: .zero)
     private let characterModelCustomButton = MikuPillButton(frame: .zero)
+    private let characterModelAnimasaButton = MikuPillButton(frame: .zero)
     private let characterModelDownloadButton = MikuPillButton(frame: .zero)
     private var importingCharacterModel = false
     private let replyLanguagePopup = NSPopUpButton()
@@ -183,6 +184,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         nicknameField.placeholderString = L10n.text("nicknamePlaceholder")
         characterModelImportButton.title = L10n.text("characterModelImport")
         characterModelCustomButton.title = L10n.text("characterModelImportCustom")
+        characterModelAnimasaButton.title = L10n.text("characterModelImportAnimasa")
         characterModelDownloadButton.title = L10n.text("characterModelDownload")
         refreshCharacterModel()
         resetPositionButton.title = L10n.text("resetPosition")
@@ -495,7 +497,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         characterModelPopup.action = #selector(characterModelChanged)
         characterModelImportButton.setAccessibilityIdentifier("character-model-import")
         characterModelCustomButton.setAccessibilityIdentifier("character-model-import-custom")
-        for button in [characterModelImportButton, characterModelCustomButton, characterModelDownloadButton] {
+        characterModelAnimasaButton.setAccessibilityIdentifier("character-model-import-animasa")
+        for button in [characterModelImportButton, characterModelCustomButton, characterModelAnimasaButton, characterModelDownloadButton] {
             button.style = .soft
             button.controlHeight = 26
             button.font = MikuTheme.font(12, .semibold)
@@ -505,6 +508,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         characterModelImportButton.action = #selector(importCharacterModel)
         characterModelCustomButton.symbolName = "folder"
         characterModelCustomButton.action = #selector(importCustomCharacterModel)
+        characterModelAnimasaButton.symbolName = "folder"
+        characterModelAnimasaButton.action = #selector(importAnimasaCharacterModel)
         characterModelDownloadButton.symbolName = "arrow.up.right"
         characterModelDownloadButton.action = #selector(openCharacterModelDownload)
 
@@ -622,7 +627,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         characterModelButtons.orientation = .horizontal
         characterModelButtons.alignment = .centerY
         characterModelButtons.spacing = 6
-        let characterModelStack = NSStackView(views: [characterModelPopup, characterModelStatus, characterModelButtons, characterModelCustomButton])
+        let localModelButtons = NSStackView(views: [characterModelCustomButton, characterModelAnimasaButton])
+        localModelButtons.orientation = .horizontal
+        localModelButtons.alignment = .centerY
+        localModelButtons.spacing = 6
+        let characterModelStack = NSStackView(views: [characterModelPopup, characterModelStatus, characterModelButtons, localModelButtons])
         characterModelStack.orientation = .vertical
         characterModelStack.alignment = .leading
         characterModelStack.spacing = 6
@@ -955,12 +964,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
             characterModelPopup.addItem(withTitle: model == .custom ? L10n.text("characterModelCustom") : model.name)
             characterModelPopup.lastItem?.representedObject = model.rawValue
         }
-        select(current.rawValue, in: characterModelPopup)
+        if let current { select(current.rawValue, in: characterModelPopup) }
+        characterModelPopup.isHidden = current == nil
         characterModelPopup.isEnabled = !importingCharacterModel
-        characterModelStatus.isHidden = !importingCharacterModel
-        characterModelStatus.stringValue = L10n.text("characterModelImporting")
+        characterModelStatus.isHidden = !importingCharacterModel && current != nil
+        characterModelStatus.stringValue = L10n.text(importingCharacterModel ? "characterModelImporting" : "characterModelMissing")
         characterModelImportButton.isEnabled = !importingCharacterModel
         characterModelCustomButton.isEnabled = !importingCharacterModel
+        characterModelAnimasaButton.isEnabled = !importingCharacterModel
     }
 
     @objc private func characterModelChanged() {
@@ -975,20 +986,39 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     @objc private func importCharacterModel() {
-        chooseCharacterModel(custom: false)
+        chooseCharacterModel(.tdaArchive)
     }
 
     @objc private func importCustomCharacterModel() {
-        chooseCharacterModel(custom: true)
+        chooseCharacterModel(.customPMX)
     }
 
-    private func chooseCharacterModel(custom: Bool) {
+    @objc private func importAnimasaCharacterModel() {
+        chooseCharacterModel(.animasaPMD)
+    }
+
+    private enum CharacterModelImport {
+        case tdaArchive, customPMX, animasaPMD
+    }
+
+    private func chooseCharacterModel(_ input: CharacterModelImport) {
         guard !importingCharacterModel, let window = characterModelImportButton.window ?? window else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = custom ? [UTType(filenameExtension: "pmx") ?? .data] : [.zip]
+        let helpKey: String
+        switch input {
+        case .tdaArchive:
+            panel.allowedContentTypes = [.zip]
+            helpKey = "characterModelImportTerms"
+        case .customPMX:
+            panel.allowedContentTypes = [UTType(filenameExtension: "pmx") ?? .data]
+            helpKey = "characterModelImportCustomHelp"
+        case .animasaPMD:
+            panel.allowedContentTypes = [UTType(filenameExtension: "pmd") ?? .data]
+            helpKey = "characterModelImportAnimasaHelp"
+        }
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.message = L10n.text(custom ? "characterModelImportCustomHelp" : "characterModelImportTerms")
+        panel.message = L10n.text(helpKey)
         panel.beginSheetModal(for: window) { [weak self] response in
             MainActor.assumeIsolated {
                 guard response == .OK, let self, let url = panel.url else { return }
@@ -996,12 +1026,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
                 self.refreshCharacterModel()
                 Task {
                     do {
-                        let model = try await Task.detached(priority: .userInitiated) {
-                            if custom {
+                        let model = try await Task.detached(priority: .userInitiated) { () -> CharacterModelStore.Model in
+                            switch input {
+                            case .tdaArchive:
+                                return try CharacterModelStore.importArchive(from: url)
+                            case .customPMX:
                                 try CharacterModelStore.importCustomModel(from: url)
-                                return CharacterModelStore.Model.custom
+                                return .custom
+                            case .animasaPMD:
+                                try CharacterModelStore.importAnimasa(from: url)
+                                return .animasa
                             }
-                            return try CharacterModelStore.importArchive(from: url)
                         }.value
                         self.importingCharacterModel = false
                         CharacterModelStore.select(model)
@@ -1011,8 +1046,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
                         self.refreshCharacterModel()
                         let alert = NSAlert()
                         alert.messageText = L10n.text("characterModelImportFailed")
-                        if custom {
-                            alert.informativeText = L10n.text("characterModelImportCustomHelp")
+                        if input != .tdaArchive {
+                            alert.informativeText = L10n.text(helpKey)
                         } else {
                             switch error as? CharacterModelStore.ImportError {
                             case .invalidArchive, .invalidContents:

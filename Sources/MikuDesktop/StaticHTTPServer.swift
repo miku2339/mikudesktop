@@ -11,14 +11,17 @@ final class StaticHTTPServer {
     private let importedModelURL: URL?
     private let importedV4XModelURL: URL?
     private let customModelURL: URL?
+    private let importedAnimasaModelURL: URL?
     private let queue = DispatchQueue(label: "com.qimake.MikuDesktop.StaticHTTPServer")
     private var listener: NWListener?
 
-    init(rootURL: URL, importedModelURL: URL? = nil, importedV4XModelURL: URL? = nil, customModelURL: URL? = nil) {
+    init(rootURL: URL, importedModelURL: URL? = nil, importedV4XModelURL: URL? = nil, customModelURL: URL? = nil,
+         importedAnimasaModelURL: URL? = nil) {
         self.rootURL = rootURL.standardizedFileURL.resolvingSymlinksInPath()
         self.importedModelURL = importedModelURL?.standardizedFileURL.resolvingSymlinksInPath()
         self.importedV4XModelURL = importedV4XModelURL?.standardizedFileURL
         self.customModelURL = customModelURL?.standardizedFileURL
+        self.importedAnimasaModelURL = importedAnimasaModelURL?.standardizedFileURL
     }
 
     func start(completion: @escaping (Result<URL, Error>) -> Void) {
@@ -127,12 +130,24 @@ final class StaticHTTPServer {
         guard !requestPath.contains("\0") else { return nil }
         let relative = requestPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let components = relative.split(separator: "/", omittingEmptySubsequences: true)
-        guard !components.contains("..") else { return nil }
+        guard !components.contains(".."), !components.contains(".") else { return nil }
 
         var base = rootURL
         var fileComponents = Array(components)
         var modelAsset = false
-        if fileComponents.prefix(3) == ["assets", "companion-model", "tda-v4x"] {
+        let mount = fileComponents.prefix(3).map { $0.lowercased() }
+        if mount == ["assets", "companion-model", "animasa"] {
+            let asset = fileComponents.dropFirst(3)
+            guard asset.count == 1, let name = asset.first,
+                  name == CharacterModelStore.animasaModelFilename || name == CharacterModelStore.animasaTextureFilename,
+                  let importedAnimasaModelURL, CharacterModelStore.hasModel(.animasa, in: importedAnimasaModelURL) else { return nil }
+            base = importedAnimasaModelURL
+            modelAsset = true
+            fileComponents.removeFirst(3)
+        } else if mount == ["assets", "companion-model", "miku_v2.pmd"] ||
+                    mount == ["assets", "companion-model", "eyem2.bmp"] {
+            return nil
+        } else if fileComponents.prefix(3) == ["assets", "companion-model", "tda-v4x"] {
             let asset = fileComponents.dropFirst(3).joined(separator: "/")
             guard CharacterModelStore.v4xRenderFiles.contains(asset) else { return nil }
             if let importedV4XModelURL, CharacterModelStore.hasModel(.v4x, in: importedV4XModelURL) {

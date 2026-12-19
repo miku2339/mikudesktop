@@ -68,6 +68,44 @@ struct CharacterModelTests {
         try expect(CharacterModelStore.resolveSelection("tda-v4x", available: [.v4x, .classic, .animasa], isExistingUser: true) == .v4x, "An explicit V4X selection is retained")
         try expect(CharacterModelStore.resolveSelection("animasa", available: [.v4x, .classic, .animasa], isExistingUser: true) == .animasa, "An explicit Animasa selection is retained")
         try expect(CharacterModelStore.resolveSelection("custom", available: [.v4x, .custom, .animasa], isExistingUser: true) == .custom, "An explicit custom selection is retained")
+        try expect(CharacterModelStore.resolveSelection("animasa", available: [.v4x, .classic], isExistingUser: true) == .v4x, "A retired bundled Animasa selection moves to an available V4X")
+        try expect(CharacterModelStore.resolveSelection("animasa", available: [.custom], isExistingUser: true) == .custom, "A retired bundled Animasa selection can fall back to an available custom model")
+        try expect(CharacterModelStore.resolveSelection("animasa", available: [], isExistingUser: true) == nil, "The empty model state has no selection")
+        let suite = "miku-model-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("animasa", forKey: CharacterModelStore.selectionKey)
+        defaults.set("sentinel", forKey: "unrelatedSetting")
+        CharacterModelStore.initializeSelection(defaults: defaults, available: [], isExistingUser: true)
+        try expect(defaults.string(forKey: CharacterModelStore.selectionKey) == "animasa", "Without a replacement, migration leaves the preference available for recovery")
+        CharacterModelStore.initializeSelection(defaults: defaults, available: [.v4x, .classic], isExistingUser: true)
+        try expect(defaults.string(forKey: CharacterModelStore.selectionKey) == "tda-v4x", "The replacement for the former Animasa slot is saved")
+        try expect(defaults.string(forKey: "unrelatedSetting") == "sentinel", "Migration preserves unrelated preferences")
+
+        let modelParent = destination.deletingLastPathComponent()
+        let animasa = modelParent.appendingPathComponent("animasa")
+        let companionModels = root.appendingPathComponent("assets/companion-model")
+        let bundledAnimasa = companionModels.appendingPathComponent("animasa")
+        let animasaRoute = "/assets/companion-model/animasa"
+        let pmd = CharacterModelStore.animasaModelFilename
+        let eye = CharacterModelStore.animasaTextureFilename
+        let localServer = StaticHTTPServer(rootURL: root, importedModelURL: destination, importedAnimasaModelURL: animasa)
+        try files.createDirectory(at: bundledAnimasa, withIntermediateDirectories: true)
+        for name in [pmd, eye] {
+            try sentinel.write(to: bundledAnimasa.appendingPathComponent(name))
+            try sentinel.write(to: companionModels.appendingPathComponent(name))
+            try expect(localServer.safeFileURL(for: animasaRoute + "/" + name) == nil, "Bundled files cannot satisfy the local Animasa mount")
+            try expect(localServer.safeFileURL(for: "/assets/companion-model/" + name) == nil, "The legacy bundled routes are disabled")
+        }
+        try expect(!CharacterModelStore.availableModels(wallpaper: root, models: modelParent).contains(.animasa), "Animasa is absent without a valid local import")
+        var arguments = Array(CommandLine.arguments.dropFirst())
+        let animasaFixture: URL?
+        if let index = arguments.firstIndex(of: "--animasa-source"), arguments.indices.contains(index + 1) {
+            animasaFixture = URL(fileURLWithPath: arguments.remove(at: index + 1))
+            arguments.remove(at: index)
+        } else {
+            animasaFixture = nil
+        }
 
         let source = temporary.appendingPathComponent("user model")
         let textures = source.appendingPathComponent("tex")
@@ -96,7 +134,7 @@ struct CharacterModelTests {
             }
         }
 
-        for path in CommandLine.arguments.dropFirst() {
+        for path in arguments {
             let archive = URL(fileURLWithPath: path)
             let importTarget = temporary.appendingPathComponent("archive-test/model")
             let imported = try CharacterModelStore.importArchive(from: archive, destination: importTarget)
@@ -120,10 +158,51 @@ struct CharacterModelTests {
             try expect(Set(try files.contentsOfDirectory(atPath: destination.deletingLastPathComponent().path)) == ["tda", "tda-v4x", "custom"], "Repeated imports leave no staging or duplicate model folders")
         }
 
-        let url: URL = try await withCheckedThrowingContinuation { continuation in
-            server.start { continuation.resume(with: $0) }
+        let animasaSource = source.appendingPathComponent("初音ミクVer2.pmd")
+        try sentinel.write(to: animasaSource)
+        do {
+            try CharacterModelStore.importAnimasa(from: animasaSource, destination: animasa)
+            fatalError("An unrecognized PMD was accepted")
+        } catch CharacterModelStore.ImportError.invalidContents {
+            try expect(!files.fileExists(atPath: animasa.path), "A rejected PMD leaves no local slot")
         }
-        defer { server.stop() }
+
+        if let animasaFixture {
+            try files.removeItem(at: animasaSource)
+            try files.copyItem(at: animasaFixture, to: animasaSource)
+            let sourceTexture = source.appendingPathComponent(eye)
+            let fixtureTexture = animasaFixture.deletingLastPathComponent().appendingPathComponent(eye)
+            try files.createSymbolicLink(at: sourceTexture, withDestinationURL: fixtureTexture)
+            do {
+                try CharacterModelStore.importAnimasa(from: animasaSource, destination: animasa)
+                fatalError("A symlinked texture was accepted")
+            } catch CharacterModelStore.ImportError.invalidContents {
+                try expect(!files.fileExists(atPath: animasa.path), "Both source files must be regular files")
+            }
+            try files.removeItem(at: sourceTexture)
+            try files.copyItem(at: fixtureTexture, to: sourceTexture)
+            try CharacterModelStore.importAnimasa(from: animasaSource, destination: animasa)
+            try expect(CharacterModelStore.availableModels(wallpaper: root, models: modelParent).contains(.animasa), "A valid local import makes Animasa selectable")
+            try expect(Set(files.contentsOfDirectory(atPath: animasa.path)) == [pmd, eye], "Only the verified PMD and eye texture are copied")
+            for name in [pmd, eye] {
+                try expect(localServer.safeFileURL(for: animasaRoute + "/" + name) == animasa.appendingPathComponent(name), "The local mount serves only its verified pair")
+            }
+            try sentinel.write(to: animasa.appendingPathComponent("unrelated.bmp"))
+            try expect(localServer.safeFileURL(for: animasaRoute + "/unrelated.bmp") == nil, "Extra local files remain private")
+            try expect(localServer.safeFileURL(for: animasaRoute + "/../" + pmd) == nil, "Traversal from the mount is rejected")
+            try sentinel.write(to: sourceTexture)
+            do {
+                try CharacterModelStore.importAnimasa(from: animasaSource, destination: animasa)
+                fatalError("An unrecognized eye texture was accepted")
+            } catch CharacterModelStore.ImportError.invalidContents {
+                try expect(CharacterModelStore.hasModel(.animasa, in: animasa), "A rejected replacement preserves the imported pair")
+            }
+        }
+
+        let url: URL = try await withCheckedThrowingContinuation { continuation in
+            localServer.start { continuation.resume(with: $0) }
+        }
+        defer { localServer.stop() }
         let modelURL = URL(string: "/assets/companion-model/tda/miku.pmx", relativeTo: url)!.absoluteURL
         let (data, response) = try await URLSession.shared.data(from: modelURL)
         try expect((response as? HTTPURLResponse)?.statusCode == 200, "Public model route serves imported data")
@@ -132,6 +211,11 @@ struct CharacterModelTests {
         request.httpMethod = "HEAD"
         let (headData, headResponse) = try await URLSession.shared.data(for: request)
         try expect((headResponse as? HTTPURLResponse)?.statusCode == 200 && headData.isEmpty, "Model availability HEAD requests work")
+        if let animasaFixture {
+            let pmdURL = URL(string: animasaRoute + "/" + pmd, relativeTo: url)!.absoluteURL
+            let (body, modelResponse) = try await URLSession.shared.data(from: pmdURL)
+            try expect((modelResponse as? HTTPURLResponse)?.statusCode == 200 && body == Data(contentsOf: animasaFixture), "The loopback renderer receives the original PMD")
+        }
         print("CharacterModel: \(checks) checks passed")
     }
 

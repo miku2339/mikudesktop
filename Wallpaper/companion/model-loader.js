@@ -7,20 +7,9 @@ import { applyFaceStyle } from './face-style.js';
 const TDA_MODEL_URL = '../assets/companion-model/tda/miku.pmx';
 const TDA_V4X_MODEL_URL = '../assets/companion-model/tda-v4x/miku.pmx';
 const CUSTOM_MODEL_URL = '../assets/companion-model/custom/miku.pmx';
-const DEFAULT_MODEL_URL = '../assets/companion-model/miku_v2.pmd';
+const ANIMASA_MODEL_URL = '../assets/companion-model/animasa/miku_v2.pmd';
 // Author-original PMX verified by scripts/package-v4x-model.py.
 const TDA_V4X_PMX_SHA256 = 'a3876a152b456d4d4e99b2b8fbb7d87c5308c0ad0c624b3163a7dc84dcbaca77';
-
-async function modelURL() {
-  const selection = new URLSearchParams(window.location.search).get('character');
-  if (selection === 'animasa') return DEFAULT_MODEL_URL;
-  const preferred = selection === 'tda-v4x' ? TDA_V4X_MODEL_URL : selection === 'custom' ? CUSTOM_MODEL_URL : TDA_MODEL_URL;
-  for (const url of new Set([preferred, TDA_MODEL_URL])) {
-    const available = await fetch(url, { method: 'HEAD' }).catch(() => null);
-    if (available?.ok) return url;
-  }
-  return DEFAULT_MODEL_URL;
-}
 
 async function isOriginalV4X(buffer) {
   const subtle = globalThis.crypto?.subtle;
@@ -53,23 +42,30 @@ function prepareCustomModel(data) {
 }
 
 export async function loadCompanionModel() {
-  const preferred = await modelURL();
-  try {
-    return await loadModel(preferred);
-  } catch (error) {
-    if (preferred !== CUSTOM_MODEL_URL) throw error;
-    console.warn('Could not load the custom PMX model');
-    return loadModel(DEFAULT_MODEL_URL);
+  const selection = new URLSearchParams(window.location.search).get('character');
+  if (selection === 'none') return null;
+  // Only request private models when explicitly selected. A missing import can fall back to V4X.
+  const preferred = selection === 'animasa' ? ANIMASA_MODEL_URL
+    : selection === 'custom' ? CUSTOM_MODEL_URL
+    : selection === 'tda' ? TDA_MODEL_URL : TDA_V4X_MODEL_URL;
+  let failure;
+  for (const url of new Set([preferred, TDA_V4X_MODEL_URL, TDA_MODEL_URL])) {
+    try {
+      const response = await fetch(url);
+      if (response.status === 404 || response.status === 403) continue;
+      if (!response.ok) throw new Error(`Model could not be loaded: HTTP ${response.status}`);
+      return await loadModel(url, await response.arrayBuffer());
+    } catch (error) {
+      failure = error;
+    }
   }
+  if (failure) throw failure;
+  return null;
 }
 
-async function loadModel(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Model could not be loaded: HTTP ${response.status}`);
-
-  const buffer = await response.arrayBuffer();
+async function loadModel(url, buffer) {
   const parser = new MMDParser.Parser();
-  const data = url === DEFAULT_MODEL_URL ? parser.parsePmd(buffer, true) : parser.parsePmx(buffer, true);
+  const data = url === ANIMASA_MODEL_URL ? parser.parsePmd(buffer, true) : parser.parsePmx(buffer, true);
   if (url === CUSTOM_MODEL_URL) prepareCustomModel(data);
   else if (url === TDA_V4X_MODEL_URL) data.textures = data.textures.map(path => path.replaceAll('\\', '/'));
   const isV4X = url === TDA_V4X_MODEL_URL || (url === CUSTOM_MODEL_URL && await isOriginalV4X(buffer));
@@ -94,5 +90,5 @@ async function loadModel(url) {
     applyFaceStyle(model);
     applyFaceMaterials(model);
   }
-  return { model, url, name: data.metadata.modelName || 'Animasa Miku' };
+  return { model, url, name: data.metadata.modelName || 'Miku' };
 }

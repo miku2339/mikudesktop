@@ -285,10 +285,8 @@ if (v4xModelPath) {
   });
 }
 
-const sneezeModels = [
-  ['Tda classic', modelPath],
-  ['Animasa', new URL('../Wallpaper/assets/companion-model/miku_v2.pmd', import.meta.url)]
-];
+const sneezeModels = [['Tda classic', modelPath]];
+if (process.env.MIKU_ANIMASA_TEST_MODEL_PATH) sneezeModels.push(['Animasa', process.env.MIKU_ANIMASA_TEST_MODEL_PATH]);
 if (v4xModelPath) sneezeModels.push(['Tda V4X', v4xModelPath]);
 
 for (const [name, path] of sneezeModels) {
