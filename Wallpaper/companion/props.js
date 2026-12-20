@@ -411,8 +411,11 @@ export function createProps(THREE, assets = {}) {
   // ---- Hats (children of the head bone; +Y up, +Z towards the camera) -----------
   function buildSanta() {
     const root = new THREE.Group();
-    const cone = mesh(new THREE.ConeGeometry(1.95, 3.2, 20, 1, true), toon(0xd8283a, { side: THREE.DoubleSide }));
-    cone.position.y = 1.6;
+    // Keep the same room for the hair clips under the fallback crown as in the GLB.
+    const cone = mesh(new THREE.LatheGeometry([
+      new THREE.Vector2(1.95, 0), new THREE.Vector2(1.89, 0.9),
+      new THREE.Vector2(1.72, 1.45), new THREE.Vector2(1.22, 2.25), new THREE.Vector2(0, 3.2)
+    ], 20), toon(0xd8283a, { side: THREE.DoubleSide }));
     const top = new THREE.Group();
     top.position.y = 3.1;
     const flop = mesh(new THREE.ConeGeometry(0.45, 1.4, 12), toon(0xd8283a));

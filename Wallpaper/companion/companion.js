@@ -2624,7 +2624,11 @@ const HOLD_POSES = {
 };
 // Where each hat sits on the head bone: position, rotation and size (head-bone units).
 const HAT_PLACEMENT = {
-  santa: { position: [0.15, 2.4, -0.35], animasaY: 2.72, rotation: [-0.12, 0, -0.18], scale: 1 },
+  santa: {
+    position: [0.15, 2.4, -0.35], animasaY: 2.72, rotation: [-0.12, 0, -0.18], scale: 1,
+    // Seat the front on the fringe while keeping the tall V4X hair clips inside the crown.
+    tda: { position: [0.025, 2.32, -0.21], rotation: [0.125, 0, -0.055], scale: 0.74 }
+  },
   witch: { position: [0, 2.35, -0.3], animasaY: 2.92, rotation: [-0.1, 0, 0.1], scale: 1 },
   party: { position: [0.6, 2.75, -0.2], animasaY: 3.3, rotation: [-0.08, 0, -0.32], scale: 1 },
   beanie: { position: [0, 1.75, -0.25], animasaY: 2.21, rotation: [-0.12, 0, 0], scale: 1 }
@@ -3046,7 +3050,8 @@ function updateHat() {
   const swing = propState.swing;
   if (hat !== props.wornHat) {
     const placement = hat ? HAT_PLACEMENT[hat] : null;
-    props.wearHat(hat, head, placement);
+    const fit = state.model?.userData.hasTdaHead ? placement?.tda ?? placement : placement;
+    props.wearHat(hat, head, fit);
     if (hat && state.model?.geometry.userData.MMD?.format === 'pmd') {
       props.hats[hat].position.y = placement.animasaY;
     }

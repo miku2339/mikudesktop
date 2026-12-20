@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import * as THREE from '../Wallpaper/companion/vendor/three.module.js';
 import { Parser } from '../Wallpaper/companion/vendor/libs/mmdparser.module.js';
-import { createProps, loadPropModels } from '../Wallpaper/companion/props.js';
+import { createProps, hatFor, loadPropModels } from '../Wallpaper/companion/props.js';
 
 const modelPath = new URL('../Wallpaper/assets/companion-model/tda/miku.pmx', import.meta.url);
 const companionSource = fs.readFileSync(new URL('../Wallpaper/companion/companion.js', import.meta.url), 'utf8');
@@ -249,6 +249,75 @@ test('umbrella length clears the visible witch hat without disconnecting its can
   assert.ok(localHatTop.y < length - localDrop - 0.1, 'the actual witch-hat tip clears the vinyl panel');
 });
 
+function readProps() {
+  return loadPropModels(THREE, url => {
+    const bytes = fs.readFileSync(url);
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  });
+}
+
+test('the Santa brim sits on the Tda fringe in both the GLB and fallback hats', async () => {
+  const assets = await readProps();
+  assert.ok(assets.santa);
+  const placements = objectLiteral('HAT_PLACEMENT');
+  for (const models of [assets, {}]) {
+    const props = createProps(THREE, models);
+    const head = new THREE.Bone();
+    const state = {
+      model: { userData: { hasTdaHead: true }, geometry: { userData: {} }, rotation: { z: 0 } },
+      bones: new Map([['頭', head]]), wardrobe: { hat: 'auto' }, specialDays: { today: ['christmasSeason'] }
+    };
+    const update = Function(
+      'state', 'props', 'sleepState', 'propState', 'HAT_PLACEMENT', 'hatFor', 'THREE', 'springs', 'reducedMotion',
+      `${sourceFor('updateHat')}; return updateHat;`
+    )(state, props, {}, { swing: {} }, placements, hatFor, THREE, { anchor: { v: 0 } }, { matches: true });
+    update();
+    const hat = props.hats.santa;
+    assert.equal(props.wornHat, 'santa');
+    assert.equal(hat.parent, head);
+    const box = new THREE.Box3().setFromObject(hat, true);
+    assert.ok(box.min.y >= 1.72 && box.min.y <= 1.90, 'the brim meets the hair above the eyes');
+    assert.ok(box.max.y < 4.95 && box.max.x - box.min.x < 3.9, 'the hat stays within the pigtails');
+    const fitted = hat.matrix.clone();
+    state.wardrobe.hat = 'none';
+    update();
+    state.wardrobe.hat = 'santa';
+    head.rotation.set(0.2, -0.35, 0.1);
+    update();
+    head.updateMatrixWorld(true);
+    assert.ok(hat.matrix.equals(fitted), 'manual and seasonal hats keep the same fit when nodding');
+    props.wearHat(null);
+    state.model.userData.hasTdaHead = false;
+    update();
+    assert.deepEqual(hat.position.toArray(), placements.santa.position);
+    assert.equal(hat.scale.x, placements.santa.scale);
+  }
+});
+
+test('both Santa crowns enclose the tips of the V4X hair clips', { skip: !process.env.MIKU_V4X_TEST_MODEL_PATH }, async () => {
+  const { parsed } = loadRig(process.env.MIKU_V4X_TEST_MODEL_PATH);
+  const head = new THREE.Vector3(...parsed.bones.find(b => b.name === '頭').position);
+  const tips = parsed.vertices.map(v => new THREE.Vector3(...v.position).sub(head))
+    .filter(p => p.y > 2.9 && Math.abs(p.x) > 0.8);
+  assert.ok(tips.some(p => p.x < 0) && tips.some(p => p.x > 0));
+  const assets = await readProps();
+  for (const models of [assets, {}]) {
+    const props = createProps(THREE, models);
+    props.wearHat('santa', new THREE.Bone(), objectLiteral('HAT_PLACEMENT').santa.tda);
+    const hat = props.hats.santa;
+    hat.updateMatrixWorld(true);
+    for (const tip of tips) {
+      const radial = new THREE.Vector3(tip.x, 0, tip.z).normalize();
+      const ray = new THREE.Raycaster(tip.clone().addScaledVector(radial, 3), radial.negate(), 0, 2.98);
+      const hits = [];
+      hat.traverse(child => {
+        if (child.isMesh) THREE.Mesh.prototype.raycast.call(child, ray, hits);
+      });
+      assert.ok(hits.length > 0, `clip protrudes at ${tip.toArray()}`);
+    }
+  }
+});
+
 test('the party hat rests on the Animasa crown without changing Tda placement', { skip: !process.env.MIKU_ANIMASA_TEST_MODEL_PATH }, () => {
   const rig = loadRig(process.env.MIKU_ANIMASA_TEST_MODEL_PATH);
   const placements = objectLiteral('HAT_PLACEMENT');
@@ -273,10 +342,7 @@ test('the party hat rests on the Animasa crown without changing Tda placement', 
 });
 
 test('the fitted canopy follows the GLB crown and moving decorations without lifting to brim-box corners', async () => {
-  const assets = await loadPropModels(THREE, url => {
-    const bytes = fs.readFileSync(url);
-    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  });
+  const assets = await readProps();
   const rig = posedUmbrellaRig();
   const props = createProps(THREE, assets);
   const constants = objectLiteral('PROP_FIT');
@@ -294,7 +360,7 @@ test('the fitted canopy follows the GLB crown and moving decorations without lif
   for (const [name, placement] of Object.entries(objectLiteral('HAT_PLACEMENT'))) {
     const hat = assets[name];
     assert.ok(hat, name);
-    props.wearHat(name, head, placement);
+    props.wearHat(name, head, placement.tda ?? placement);
     for (const roll of [0, -0.2, 0.2]) {
       head.rotation.set(roll * 0.8, -roll * 0.7, roll);
       props.ornament.rotation.z = -roll;

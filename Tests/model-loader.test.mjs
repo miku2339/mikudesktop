@@ -46,13 +46,16 @@ test('only the exact author-original PMX shares the built-in V4X profile when im
   ]);
 
   assert.equal(builtIn.userData.isTdaV4X, true);
+  assert.equal(builtIn.userData.hasTdaHead, true);
   assert.equal(imported.url, '../assets/companion-model/custom/miku.pmx');
   assert.equal(imported.model.userData.isTdaV4X, true);
+  assert.equal(imported.model.userData.hasTdaHead, true);
   assert.deepEqual(imported.model.faceStyle, { lowerFaceLift: 0.6 });
   assert.deepEqual(imported.model.data.textures, builtIn.data.textures);
   assert.deepEqual(imported.model.data.materials, builtIn.data.materials);
   assert.equal(other.data.metadata.modelName, builtIn.data.metadata.modelName);
   assert.equal(other.userData.isTdaV4X, undefined);
+  assert.equal(other.userData.hasTdaHead, false);
   assert.equal(other.faceStyle, undefined);
   assert.equal(other.data.materials.length + 1, builtIn.data.materials.length);
   assert.equal(builtIn.data.materials.at(-1).name, 'face00');

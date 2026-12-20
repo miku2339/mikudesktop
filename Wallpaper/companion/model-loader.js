@@ -83,6 +83,7 @@ async function loadModel(url, buffer) {
   const model = loader.meshBuilder.build(data, resourcePath);
   manager.itemEnd(url);
   await texturesReady;
+  model.userData.hasTdaHead = isV4X || url === TDA_MODEL_URL;
   if (isV4X) {
     model.userData.isTdaV4X = true;
     applyFaceStyle(model, { lowerFaceLift: 0.6 });
