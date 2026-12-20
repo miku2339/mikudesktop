@@ -84,7 +84,55 @@ export async function loadPropModels(THREE, read = async url => {
   return assets;
 }
 
-export function createProps(THREE, assets = {}) {
+// The Tda fringe is fuller than the sides and back. Shape the cuff in hat
+// space once, tapering the adjustment below the tall clips and swinging tip.
+function fitSantaBrim(THREE, source) {
+  const hat = source.clone();
+  for (const mesh of hat.children) {
+    if (!mesh.isMesh) continue;
+    const geometry = mesh.geometry.clone();
+    const points = geometry.getAttribute('position');
+    for (let i = 0; i < points.count; i++) {
+      const x = points.getX(i), y = points.getY(i), z = points.getZ(i);
+      const edge = 1 - THREE.MathUtils.smoothstep(y, 0.02, 0.58);
+      const cuff = 1 - THREE.MathUtils.smoothstep(y, 0.42, 1.05);
+      const drop = 0.39 - 0.14 * z - 0.014 * x + 0.10 * y;
+      points.setXYZ(i, x * (1 - 0.10 * edge), y - drop * cuff, z + 0.06 * edge);
+    }
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    mesh.geometry = geometry;
+  }
+  return hat;
+}
+
+// Both Tda models share the same hair in head space. Fade the contact shade
+// out before the pigtails, using the bind pose so it follows every nod.
+function addBrimShade(THREE, model, strength) {
+  const head = model.skeleton?.getBoneByName('頭');
+  if (!head) return;
+  const center = model.worldToLocal(head.getWorldPosition(new THREE.Vector3()));
+  for (const material of model.material) {
+    if (material.name !== 'hair00' && material.name !== 'hair01') continue;
+    material.uniforms.brimStrength = strength;
+    material.uniforms.headCenter = { value: center };
+    material.vertexShader = 'varying float vBrimShade; uniform vec3 headCenter;\n' +
+      material.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vec3 hair = position - headCenter;
+        float h = hair.y + 0.028 * hair.x + 0.02 * hair.z;
+        vBrimShade = smoothstep(1.34, 1.84, h) * (1.0 - smoothstep(1.31, 1.71, length(hair.xz)));
+      `);
+    material.fragmentShader = 'varying float vBrimShade; uniform float brimStrength;\n' +
+      material.fragmentShader.replace('#include <opaque_fragment>', `
+        outgoingLight *= 1.0 - brimStrength * vBrimShade;
+        #include <opaque_fragment>
+      `);
+  }
+}
+
+export function createProps(THREE, assets = {}, model = null) {
   const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, ...extra });
   const mesh = (geometry, material) => new THREE.Mesh(geometry, material);
 
@@ -425,7 +473,7 @@ export function createProps(THREE, assets = {}) {
     pompom.position.set(1.25, -0.55, 0);
     top.add(flop, pompom);
     const brim = mesh(new THREE.TorusGeometry(1.95, 0.42, 8, 24), toon(0xffffff));
-    brim.rotation.x = Math.PI / 2;
+    brim.geometry.rotateX(Math.PI / 2);
     root.add(cone, top, brim);
     return root;
   }
@@ -609,8 +657,12 @@ export function createProps(THREE, assets = {}) {
     glowLeft: noRaycast(assets.glowstick ?? buildGlowstick()),
     glowRight: noRaycast(assets.glowstick?.clone() ?? buildGlowstick())
   };
+  const santa = assets.santa ?? buildSanta();
+  const tda = model?.userData.hasTdaHead;
+  const brimStrength = { value: 0 };
+  if (tda) addBrimShade(THREE, model, brimStrength);
   const hats = {
-    santa: noRaycast(assets.santa ?? buildSanta()),
+    santa: noRaycast(tda ? fitSantaBrim(THREE, santa) : santa),
     witch: noRaycast(assets.witch ?? buildWitch()),
     party: noRaycast(assets.party ?? buildParty()),
     beanie: noRaycast(assets.beanie ?? buildBeanie())
@@ -643,6 +695,7 @@ export function createProps(THREE, assets = {}) {
       }
     }
     wornHat = next ? name : null;
+    brimStrength.value = wornHat === 'santa' ? 0.58 : 0;
     ornament = next?.getObjectByName(name + 'Swing') ?? null;
     if (ornament) ornament.rotation.z = 0;
   }

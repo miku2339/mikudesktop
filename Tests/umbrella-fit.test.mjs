@@ -261,10 +261,20 @@ test('the Santa brim sits on the Tda fringe in both the GLB and fallback hats', 
   assert.ok(assets.santa);
   const placements = objectLiteral('HAT_PLACEMENT');
   for (const models of [assets, {}]) {
-    const props = createProps(THREE, models);
     const head = new THREE.Bone();
+    head.name = '頭';
+    const model = new THREE.Group();
+    model.add(head);
+    model.userData.hasTdaHead = true;
+    model.geometry = { userData: {} };
+    model.skeleton = new THREE.Skeleton([head]);
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.phong;
+    const hair = new THREE.ShaderMaterial({ vertexShader, fragmentShader });
+    hair.name = 'hair00';
+    model.material = [hair];
+    const props = createProps(THREE, models, model);
     const state = {
-      model: { userData: { hasTdaHead: true }, geometry: { userData: {} }, rotation: { z: 0 } },
+      model,
       bones: new Map([['頭', head]]), wardrobe: { hat: 'auto' }, specialDays: { today: ['christmasSeason'] }
     };
     const update = Function(
@@ -275,12 +285,14 @@ test('the Santa brim sits on the Tda fringe in both the GLB and fallback hats', 
     const hat = props.hats.santa;
     assert.equal(props.wornHat, 'santa');
     assert.equal(hat.parent, head);
+    assert.ok(hair.uniforms.brimStrength.value > 0);
     const box = new THREE.Box3().setFromObject(hat, true);
-    assert.ok(box.min.y >= 1.72 && box.min.y <= 1.90, 'the brim meets the hair above the eyes');
+    assert.ok(box.min.y >= 1.60 && box.min.y <= 1.75, 'the lower cuff stays above the eyes');
     assert.ok(box.max.y < 4.95 && box.max.x - box.min.x < 3.9, 'the hat stays within the pigtails');
     const fitted = hat.matrix.clone();
     state.wardrobe.hat = 'none';
     update();
+    assert.equal(hair.uniforms.brimStrength.value, 0);
     state.wardrobe.hat = 'santa';
     head.rotation.set(0.2, -0.35, 0.1);
     update();
@@ -294,15 +306,74 @@ test('the Santa brim sits on the Tda fringe in both the GLB and fallback hats', 
   }
 });
 
-test('both Santa crowns enclose the tips of the V4X hair clips', { skip: !process.env.MIKU_V4X_TEST_MODEL_PATH }, async () => {
+for (const [name, path] of [['Tda', modelPath], ['V4X', process.env.MIKU_V4X_TEST_MODEL_PATH]]) {
+  test(`Santa cuff contacts the ${name} hair around the head`, { skip: !path || !fs.existsSync(path) }, async () => {
+    const { parsed } = loadRig(path);
+    const head = new THREE.Vector3(...parsed.bones.find(b => b.name === '頭').position);
+    const points = parsed.vertices.map(v => new THREE.Vector3(...v.position).sub(head));
+    const faces = [];
+    let start = 0;
+    for (const material of parsed.materials) {
+      const end = start + material.faceCount;
+      if (/^hair0[01]$/.test(material.name)) {
+        for (let i = start; i < end; i++) {
+          const ids = parsed.faces[i].indices;
+          // Pigtails sit outside the cuff and cannot fill a gap at the temples.
+          if (ids.some(id => parsed.vertices[id].skinIndices.some((b, j) =>
+            parsed.vertices[id].skinWeights[j] > 0 && /^[左右]髪/.test(parsed.bones[b]?.name)))) continue;
+          faces.push(...ids);
+        }
+      }
+      start = end;
+    }
+    const hair = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(points).setIndex(faces),
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    for (const assets of [await readProps(), {}]) {
+      const props = createProps(THREE, assets, { userData: { hasTdaHead: true } });
+      props.wearHat('santa', new THREE.Bone(), objectLiteral('HAT_PLACEMENT').santa.tda);
+      const hat = props.hats.santa;
+      hat.updateMatrixWorld(true);
+      hat.traverse(mesh => {
+        if (mesh.isMesh) {
+          mesh.material.side = THREE.DoubleSide;
+          mesh.raycast = THREE.Mesh.prototype.raycast;
+        }
+      });
+      for (let degrees = 0; degrees < 360; degrees += 15) {
+        const angle = THREE.MathUtils.degToRad(degrees);
+        const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)));
+        const contact = [1.78, 1.84, 1.88, 1.92, 1.98, 2.02].some(y => {
+          ray.ray.origin.y = y;
+          const surface = ray.intersectObject(hair).at(-1)?.distance;
+          const cuff = ray.intersectObject(hat).filter(hit => hit.distance > 0.82);
+          return cuff[0]?.distance < surface && surface < cuff.at(-1)?.distance;
+        });
+        assert.ok(contact, `${assets.santa ? 'GLB' : 'fallback'} cuff misses hair at ${degrees}°`);
+      }
+    }
+  });
+}
+
+test('both Santa crowns enclose the V4X hair clips', { skip: !process.env.MIKU_V4X_TEST_MODEL_PATH }, async () => {
   const { parsed } = loadRig(process.env.MIKU_V4X_TEST_MODEL_PATH);
   const head = new THREE.Vector3(...parsed.bones.find(b => b.name === '頭').position);
-  const tips = parsed.vertices.map(v => new THREE.Vector3(...v.position).sub(head))
-    .filter(p => p.y > 2.9 && Math.abs(p.x) > 0.8);
+  const vertices = parsed.vertices.map(v => new THREE.Vector3(...v.position).sub(head));
+  const tips = vertices.filter(p => p.y > 2.9 && Math.abs(p.x) > 0.8);
+  // A long straight clip edge can cross the cloth even when both ends are covered.
+  const clip = parsed.materials.find(m => m.name === 'body_LED_pink');
+  assert.ok(clip);
+  const first = parsed.materials.slice(0, parsed.materials.indexOf(clip)).reduce((n, m) => n + m.faceCount, 0);
+  for (const { indices } of parsed.faces.slice(first, first + clip.faceCount)) {
+    for (const [i, a] of indices.entries()) {
+      const b = indices[(i + 1) % 3];
+      if (vertices[a].y < 2.9 || vertices[b].y >= 2.9) continue;
+      for (const t of [0.25, 0.5, 0.625, 0.75]) tips.push(vertices[a].clone().lerp(vertices[b], t));
+    }
+  }
   assert.ok(tips.some(p => p.x < 0) && tips.some(p => p.x > 0));
   const assets = await readProps();
   for (const models of [assets, {}]) {
-    const props = createProps(THREE, models);
+    const props = createProps(THREE, models, { userData: { hasTdaHead: true } });
     props.wearHat('santa', new THREE.Bone(), objectLiteral('HAT_PLACEMENT').santa.tda);
     const hat = props.hats.santa;
     hat.updateMatrixWorld(true);
@@ -344,7 +415,8 @@ test('the party hat rests on the Animasa crown without changing Tda placement', 
 test('the fitted canopy follows the GLB crown and moving decorations without lifting to brim-box corners', async () => {
   const assets = await readProps();
   const rig = posedUmbrellaRig();
-  const props = createProps(THREE, assets);
+  rig.model.userData.hasTdaHead = true;
+  const props = createProps(THREE, assets, rig.model);
   const constants = objectLiteral('PROP_FIT');
   const fit = Function(
     'THREE', 'PROP_FIT', 'umbrellaFitVectors', 'hatLocalClearancePoints',
@@ -358,8 +430,8 @@ test('the fitted canopy follows the GLB crown and moving decorations without lif
   const exact = canopyFit();
   const vertex = new THREE.Vector3();
   for (const [name, placement] of Object.entries(objectLiteral('HAT_PLACEMENT'))) {
-    const hat = assets[name];
-    assert.ok(hat, name);
+    assert.ok(assets[name], name);
+    const hat = props.hats[name];
     props.wearHat(name, head, placement.tda ?? placement);
     for (const roll of [0, -0.2, 0.2]) {
       head.rotation.set(roll * 0.8, -roll * 0.7, roll);

@@ -4066,7 +4066,7 @@ async function loadModel() {
     });
     scene.add(state.model);
     grounding.attach(state.model);
-    props = createProps(THREE, assets);
+    props = createProps(THREE, assets, model);
     scene.add(props.group);
 
     trailingBones.clear();
