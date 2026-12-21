@@ -107,6 +107,31 @@ function fitSantaBrim(THREE, source) {
   return hat;
 }
 
+function fitTdaHat(THREE, source, shape) {
+  const hat = source.clone();
+  hat.updateMatrixWorld(true);
+  const hatInverse = hat.matrixWorld.clone().invert();
+  const point = new THREE.Vector3();
+  hat.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const meshToHat = new THREE.Matrix4().multiplyMatrices(hatInverse, mesh.matrixWorld);
+    const hatToMesh = meshToHat.clone().invert();
+    const geometry = mesh.geometry.clone();
+    const points = geometry.getAttribute('position');
+    for (let i = 0; i < points.count; i += 1) {
+      point.fromBufferAttribute(points, i).applyMatrix4(meshToHat);
+      shape(point, mesh);
+      point.applyMatrix4(hatToMesh);
+      points.setXYZ(i, point.x, point.y, point.z);
+    }
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    mesh.geometry = geometry;
+  });
+  return hat;
+}
+
 // Both Tda models share the same hair in head space. Fade the contact shade
 // out before the pigtails, using the bind pose so it follows every nod.
 function addBrimShade(THREE, model, strength) {
@@ -643,6 +668,7 @@ export function createProps(THREE, assets = {}, model = null) {
     const cuff = mesh(new THREE.CylinderGeometry(2.12, 2.12, 0.6, 24, 1, true), toon(0x8fd3f0, { side: THREE.DoubleSide }));
     cuff.position.y = 0.15;
     const pompom = mesh(new THREE.SphereGeometry(0.55, 12, 8), toon(0x8fd3f0));
+    pompom.name = 'beaniePompom';
     pompom.position.y = 1.9;
     root.add(cap, cuff, pompom);
     return root;
@@ -658,14 +684,34 @@ export function createProps(THREE, assets = {}, model = null) {
     glowRight: noRaycast(assets.glowstick?.clone() ?? buildGlowstick())
   };
   const santa = assets.santa ?? buildSanta();
+  const witch = assets.witch ?? buildWitch();
+  const beanie = assets.beanie ?? buildBeanie();
   const tda = model?.userData.hasTdaHead;
+  const smoothstep = THREE.MathUtils.smoothstep;
   const brimStrength = { value: 0 };
   if (tda) addBrimShade(THREE, model, brimStrength);
   const hats = {
     santa: noRaycast(tda ? fitSantaBrim(THREE, santa) : santa),
-    witch: noRaycast(assets.witch ?? buildWitch()),
+    witch: noRaycast(tda ? fitTdaHat(THREE, witch, p => {
+      // The back corners rise over the pigtail roots while the crown stays seated.
+      const side = smoothstep(Math.abs(p.x), 0.5, 2.1);
+      const back = smoothstep(-p.z, -0.45, 0.95);
+      const brim = 1 - smoothstep(p.y, 0.22, 0.75);
+      p.y += 0.43 * side * back * brim;
+    }) : witch),
     party: noRaycast(assets.party ?? buildParty()),
-    beanie: noRaycast(assets.beanie ?? buildBeanie())
+    beanie: noRaycast(tda ? fitTdaHat(THREE, beanie, (p, mesh) => {
+      if (mesh.name === 'beanieSwingCloth' || mesh.name === 'beaniePompom') return;
+      // A narrower cuff rests between the pigtails. Leave room higher up for V4X's clips.
+      const cuff = 1 - smoothstep(p.y, 0.38, 1.22);
+      const side = smoothstep(Math.abs(p.x), 1.25, 2.05);
+      const back = smoothstep(-p.z, 0.2, 0.85);
+      const notch = side * back * cuff;
+      p.x *= 0.78 - 0.1 * cuff - (assets.beanie ? 0 : 0.06 * notch);
+      p.z *= 0.69;
+      const rise = assets.beanie ? 0.25 : 0.43;
+      p.y += rise * notch;
+    }) : beanie)
   };
   const group = new THREE.Group();
   group.name = 'miku-props';

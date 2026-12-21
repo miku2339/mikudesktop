@@ -2613,7 +2613,8 @@ const HOLD_POSES = {
   drink: { '右腕': [-0.18, -0.36, 0.27], '右ひじ': [0.02, 1.83, -0.2], '右手首': [-0.44, 0.14, -0.19] },
   sipAnimasa: { '右腕': [-0.23, 0.58, 0.82], '右ひじ': [-0.69, 1.77, -0.62], '右手首': [-0.72, -0.99, 0.71], '頭': [0.06, 0, 0] },
   sipTda: { '右腕': [-0.12, 0.64, 0.82], '右ひじ': [-0.69, 1.75, -0.62], '右手首': [-0.81, -0.93, 0.94], '頭': [0.06, 0, 0] },
-  sipV4X: { '右腕': [-0.01, 0.58, 0.78], '右ひじ': [-0.67, 1.78, -0.58], '右手首': [-0.83, -0.88, 1.07], '頭': [0.06, 0, 0] },
+  sipClassic: { '右腕': [0.21, 0.65, -0.15], '右ひじ': [-0.91, 2.04, -0.73], '右手首': [-0.11, -1.08, 0.38], '頭': [0.06, 0, 0] },
+  sipV4X: { '右腕': [0.27, 0.55, -0.11], '右ひじ': [-0.92, 1.99, -0.65], '右手首': [-0.24, -0.93, 0.54], '頭': [0.06, 0, 0] },
   leek: { '右腕': [-0.21, 0.87, -0.97], '右ひじ': [-0.02, -0.54, -0.4], '右手首': [0.11, -0.5, 0.48] },
   fan: { '右腕': [0.04, 0.07, 0.12], '右ひじ': [0.19, 1.93, -1.08], '右手首': [-0.38, -0.32, 0.49] },
   glowsticks: {
@@ -2629,9 +2630,18 @@ const HAT_PLACEMENT = {
     // Seat the front on the fringe while keeping the tall V4X hair clips inside the crown.
     tda: { position: [0.025, 2.32, -0.21], rotation: [0.125, 0, -0.055], scale: 0.74 }
   },
-  witch: { position: [0, 2.35, -0.3], animasaY: 2.92, rotation: [-0.1, 0, 0.1], scale: 1 },
-  party: { position: [0.6, 2.75, -0.2], animasaY: 3.3, rotation: [-0.08, 0, -0.32], scale: 1 },
-  beanie: { position: [0, 1.75, -0.25], animasaY: 2.21, rotation: [-0.12, 0, 0], scale: 1 }
+  witch: {
+    position: [0, 2.35, -0.3], animasaY: 2.92, rotation: [-0.1, 0, 0.1], scale: 1,
+    tda: { position: [0, 2.35, -0.3], rotation: [-0.1, 0, 0.035], scale: 1 }
+  },
+  party: {
+    position: [0.6, 2.75, -0.2], animasaY: 3.3, rotation: [-0.08, 0, -0.32], scale: 1,
+    tda: { position: [0.22, 2.56, -0.31], rotation: [-0.075, 0, -0.16], scale: 0.72 }
+  },
+  beanie: {
+    position: [0, 1.75, -0.25], animasaY: 2.21, rotation: [-0.12, 0, 0], scale: 1,
+    tda: { position: [0, 2.03, -0.12], rotation: [-0.11, 0, 0], scale: 1 }
+  }
 };
 
 function drinkSipAmount(elapsed) {
@@ -2641,17 +2651,18 @@ function drinkSipAmount(elapsed) {
 
 function applyHoldPose(name, weight, elapsed) {
   if (!name || weight <= 0.001) return;
-  const pose = HOLD_POSES[name];
+  const fit = state.model?.userData.hasTdaHead ? TDA_GRIPS[name] : null;
+  const pose = fit?.pose ?? HOLD_POSES[name];
   if (!pose) return;
   let extra = null;
   if (name === 'drink') {
     // A sip every few seconds: the cup comes up to her mouth and goes back down.
     const sip = drinkSipAmount(elapsed);
     if (sip > 0.001) {
-      // The three rigs have different arm lengths and lip heights.
-      const sipPose = state.model?.userData.isTdaV4X
-        ? HOLD_POSES.sipV4X
-        : state.model?.geometry.userData.MMD?.format === 'pmx' ? HOLD_POSES.sipTda : HOLD_POSES.sipAnimasa;
+      // Match the arm lengths and lip height of the loaded rig.
+      const sipPose = fit
+        ? (state.model.userData.isTdaV4X ? HOLD_POSES.sipV4X : HOLD_POSES.sipClassic)
+        : (state.model?.geometry.userData.MMD?.format === 'pmx' ? HOLD_POSES.sipTda : HOLD_POSES.sipAnimasa);
       extra = { pose: sipPose, amount: sip };
     }
     if (sip > 0.5) setMorph('う', 0.5 * weight);
@@ -2676,10 +2687,10 @@ function applyHoldPose(name, weight, elapsed) {
   const grip = HOLD_GRIPS[name];
   if (grip) {
     for (const side of name === 'glowsticks' ? ['右', '左'] : ['右']) {
-      const twist = HOLD_TWIST[name] ?? 0;
+      const twist = fit?.twist ?? HOLD_TWIST[name] ?? 0;
       if (twist) twistBone(`${side}ひじ`, `${side}手首`, side === '右' ? twist : -twist, weight);
-      curlFingers(side, gripShape(grip), weight);
-      gripThumb(side, weight * Math.min(1, grip / 0.85));
+      curlFingers(side, fit?.curl ?? gripShape(grip), weight);
+      gripThumb(side, fit ? weight : weight * Math.min(1, grip / 0.85), fit?.thumb);
     }
   }
   if (name === 'leek') {
@@ -2742,6 +2753,39 @@ const HOLD_GRIPS = { closedUmbrella: 0.85, umbrella: 0.85, drink: 0.8, leek: 0.8
 // Forearm roll per prop so the fist faces the right way (radians, like twistBone()).
 const HOLD_TWIST = { umbrella: 0.4, drink: 0.55, leek: 0.47, fan: 0.61, glowsticks: 0.45 };
 
+// Tda V4X and classic use the same grip frame. The offsets are measured
+// from the knuckles towards the fingertips (along) and away from the palm (out).
+const THIN_GRIP = {
+  along: 0.08, out: 0.095,
+  curl: { 人指: 1.02, 中指: 1.03, 薬指: 1.01, 小指: 0.96 },
+  thumb: { '親指０': [0.13, 0.06, 0.08], '親指１': [0.21, -0.28, -0.02], '親指２': [0.12, -0.19, -0.02] }
+};
+const TDA_GRIPS = {
+  drink: {
+    along: 0.06, out: 0.32, height: -0.34, classic: { along: 0.08, out: 0.37 },
+    curl: { 人指: 0.46, 中指: 0.58, 薬指: 0.56, 小指: 0.46 },
+    thumb: { '親指０': [0.24, 0.46, 0.30], '親指１': [0.10, 0.07, 0.28], '親指２': [0.10, -0.18, -0.07] }
+  },
+  leek: {
+    along: 0.02, out: 0.24, height: 1.4, classic: { along: 0.06, out: 0.25 },
+    curl: { 人指: 0.70, 中指: 0.78, 薬指: 0.74, 小指: 0.64 },
+    thumb: { '親指０': [0.16, 0.27, 0.29], '親指１': [0.24, -0.11, 0.13], '親指２': [0.14, -0.19, -0.03] }
+  },
+  umbrella: {
+    // Keep the shaft clear of the wide witch brim as the head turns.
+    pose: { ...HOLD_POSES.umbrella, '右手首': [-0.83, 0.34, -0.1] },
+    along: -0.07, out: 0.18, height: 0.17, classic: { along: -0.02, out: 0.19 },
+    curl: { 人指: 1, 中指: 1.02, 薬指: 0.98, 小指: 0.92 },
+    thumb: { '親指０': [-0.05, 0.19, 0.24], '親指１': [0.45, -0.34, 0.14], '親指２': [0.26, -0.39, -0.07] }
+  },
+  fan: { ...THIN_GRIP, height: -0.04 },
+  closedUmbrella: { ...THIN_GRIP, height: 0.43, pose: HOLD_POSES.drink, twist: HOLD_TWIST.drink },
+  glowsticks: {
+    along: 0.02, out: 0.19, height: 0.045, classic: { along: 0.05, out: 0.21 },
+    curl: { 人指: 0.82, 中指: 0.90, 薬指: 0.86, 小指: 0.76 },
+    thumb: { '親指０': [0.04, 0.14, 0.32], '親指１': [0.29, -0.34, -0.01], '親指２': [0.19, -0.27, -0.07] }
+  }
+};
 const fistVectors = {
   index: new THREE.Vector3(),
   pinky: new THREE.Vector3(),
@@ -2800,9 +2844,9 @@ function gripShape(amount) {
   return { 人指: amount, 中指: amount, 薬指: amount, 小指: amount };
 }
 
-function gripThumb(side, weight) {
+function gripThumb(side, weight, thumb = GRIP_THUMB) {
   const mirror = side === '右' ? 1 : -1;
-  for (const [joint, [x, y, z]] of Object.entries(GRIP_THUMB)) {
+  for (const [joint, [x, y, z]] of Object.entries(thumb)) {
     rotateBone(`${side}${joint}`, x, y * mirror, z * mirror, weight);
   }
 }
@@ -2885,6 +2929,73 @@ function wornHatCanopyLength(rootPosition, axis, hat, metadata = {}) {
   return length;
 }
 
+// Treat the elbow-to-straw segment as rigid. The cup follows both joint
+// rotations exactly, keeping the fingers in place while the head moves.
+const sipVectors = {
+  shoulder: new THREE.Vector3(), elbow: new THREE.Vector3(), lip: new THREE.Vector3(),
+  tip: new THREE.Vector3(), upper: new THREE.Vector3(), lower: new THREE.Vector3(),
+  normal: new THREE.Vector3(), delta: new THREE.Quaternion(), parent: new THREE.Quaternion()
+};
+
+function guideSip(cup, amount) {
+  const weight = easeBetween(amount, 0.75, 1);
+  if (!weight) return;
+  const model = state.model;
+  const arm = state.bones.get('右腕');
+  const elbow = state.bones.get('右ひじ');
+  const upperLip = model.userData.isTdaV4X ? 130 : 4286;
+  const lowerLip = model.userData.isTdaV4X ? 307 : 4462;
+  if (!arm?.parent || !elbow?.parent || model.geometry.attributes.position.count <= lowerLip) return;
+  const v = sipVectors;
+  // Two central lip vertices on the verified Tda meshes, after face styling and speech morphs.
+  model.getVertexPosition(upperLip, v.lip);
+  model.getVertexPosition(lowerLip, v.lower);
+  v.lip.lerp(v.lower, 0.5).applyMatrix4(model.matrixWorld);
+  // Both cup meshes share the same straw tip after asset scaling.
+  v.tip.set(0.136, 1.447, 0).applyQuaternion(cup.quaternion).add(cup.position);
+  arm.getWorldPosition(v.shoulder);
+  elbow.getWorldPosition(v.elbow);
+  v.upper.subVectors(v.elbow, v.shoulder);
+  v.lower.subVectors(v.tip, v.elbow);
+  v.normal.crossVectors(v.upper, v.lower);
+  if (v.normal.lengthSq() < 1e-8) return;
+
+  // The elbow controls reach. Limit corrections during interrupted gestures.
+  const reach2 = v.shoulder.distanceToSquared(v.lip);
+  const cosine = (reach2 - v.upper.lengthSq() - v.lower.lengthSq()) / (2 * v.upper.length() * v.lower.length());
+  const bend = Math.acos(THREE.MathUtils.clamp(cosine, -1, 1)) - v.upper.angleTo(v.lower);
+  v.delta.setFromAxisAngle(v.normal.normalize(), THREE.MathUtils.clamp(bend, -0.26, 0.26) * weight);
+  v.tip.sub(v.elbow).applyQuaternion(v.delta).add(v.elbow);
+  rotateSipJoint(elbow, v.elbow, cup);
+
+  v.upper.subVectors(v.tip, v.shoulder).normalize();
+  v.lower.subVectors(v.lip, v.shoulder).normalize();
+  v.delta.setFromUnitVectors(v.upper, v.lower);
+  const swing = v.delta.angleTo(identityRotation);
+  v.delta.slerp(identityRotation, 1 - weight * (swing > 0.38 ? 0.38 / swing : 1));
+  rotateSipJoint(arm, v.shoulder, cup);
+  arm.updateWorldMatrix(false, true);
+}
+
+function rotateSipJoint(bone, origin, cup) {
+  const { delta, parent } = sipVectors;
+  cup.position.sub(origin).applyQuaternion(delta).add(origin);
+  cup.quaternion.premultiply(delta);
+  bone.parent.getWorldQuaternion(parent);
+  delta.multiply(parent).premultiply(parent.invert());
+  bone.quaternion.premultiply(delta);
+}
+
+function positionInGrip(object, fist, fit) {
+  object.position.copy(fist.center);
+  if (fit) {
+    // The classic model has a fuller palm near the base of the thumb.
+    const grip = !state.model.userData.isTdaV4X && fit.classic ? fit.classic : fit;
+    object.position.addScaledVector(fist.inward, grip.out).addScaledVector(fist.along, grip.along)
+      .addScaledVector(fist.axis, fit.height);
+  }
+}
+
 /** After the pose is final: put the held prop in her hand. */
 function placeHandProps(elapsed) {
   if (!props) return;
@@ -2893,12 +3004,13 @@ function placeHandProps(elapsed) {
   const name = propState.shown;
   if (!name || propState.hold.x < 0.6 || name === 'listen') return;
   const hand = props.hand;
+  const fit = state.model?.userData.hasTdaHead ? TDA_GRIPS[name] : null;
   if (name === 'glowsticks') {
     for (const [side, object] of [['右', hand.glowRight], ['左', hand.glowLeft]]) {
       const fist = fistFrame(side);
       if (!fist) continue;
       // Held in the fist, sticking out of the thumb side.
-      object.position.copy(fist.center);
+      positionInGrip(object, fist, fit);
       pointAlong(object, fist.axis);
       object.visible = true;
     }
@@ -2907,12 +3019,12 @@ function placeHandProps(elapsed) {
   const object = hand[name];
   const fist = fistFrame('右');
   if (!object || !fist) return;
-  object.position.copy(fist.center);
+  positionInGrip(object, fist, fit);
   if (name === 'umbrella') {
     // The shaft runs through her fist and stays outside her body. Its connected canopy rises
     // enough for the current hat; cached hat geometry keeps this inexpensive while walking.
     pointAlong(object, fist.axis);
-    object.position.addScaledVector(fist.axis, -PROP_FIT.umbrellaGrip);
+    if (!fit) object.position.addScaledVector(fist.axis, -PROP_FIT.umbrellaGrip);
     const head = state.bones.get('頭');
     const obstruction = head?.getWorldPosition(umbrellaFitVectors.head)
       .addScaledVector(propVectors.up, PROP_FIT.umbrellaHeadTop) ?? umbrellaFitVectors.head.copy(object.position);
@@ -2925,6 +3037,9 @@ function placeHandProps(elapsed) {
     object.userData.shaft.position.y = length / 2;
     object.userData.canopyHolder.position.y = length;
     object.userData.canopyHolder.quaternion.identity();
+  } else if (name === 'drink' && fit) {
+    orientAlong(object, fist.axis, propVectors.toCamera.set(0, 0, 1).applyQuaternion(state.model.quaternion));
+    guideSip(object, drinkSipAmount(elapsed) * propState.hold.x);
   } else if (name === 'drink') {
     // The cup sits in the grip, its side against her palm, held a little below the middle.
     // It turns with her hand, but she keeps it mostly upright so nothing spills.
@@ -2938,18 +3053,21 @@ function placeHandProps(elapsed) {
     object.rotateX(-0.3 * sip);
     object.quaternion.premultiply(propVectors.rotation.setFromAxisAngle(propVectors.up, yaw));
   } else if (name === 'closedUmbrella') {
-    // Hanging from her fingers by the J hook, the shaft straight down.
-    orientAlong(object, propVectors.up, fist.axis);
+    if (fit) {
+      // Hold the straight section below the hook, with the folded canopy pointing down.
+      orientAlong(object, fist.axis, propVectors.toCamera.set(0, 0, 1).applyQuaternion(state.model.quaternion));
+      object.position.add(propVectors.side.set(-0.19, 0, 0).applyQuaternion(object.quaternion));
+    } else orientAlong(object, propVectors.up, fist.axis);
   } else if (name === 'leek') {
     pointAlong(object, fist.axis);
-    object.position.addScaledVector(fist.axis, PROP_FIT.leekGrip);
+    if (!fit) object.position.addScaledVector(fist.axis, PROP_FIT.leekGrip);
   } else if (name === 'fan') {
     // Handle in the fist, the round face turned towards you.
     // An uchiwa's flat handle lies against the palm, so its face is parallel to the palm.
     propVectors.toCamera.copy(fist.inward);
     if (propVectors.toCamera.z < 0) propVectors.toCamera.negate();
     orientAlong(object, fist.axis, propVectors.toCamera);
-    object.position.addScaledVector(fist.axis, -PROP_FIT.fanGrip);
+    if (!fit) object.position.addScaledVector(fist.axis, -PROP_FIT.fanGrip);
   }
   object.visible = true;
 }

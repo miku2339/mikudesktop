@@ -6,7 +6,8 @@ import * as THREE from '../Wallpaper/companion/vendor/three.module.js';
 import { Parser } from '../Wallpaper/companion/vendor/libs/mmdparser.module.js';
 import { createProps, hatFor, loadPropModels } from '../Wallpaper/companion/props.js';
 
-const modelPath = new URL('../Wallpaper/assets/companion-model/tda/miku.pmx', import.meta.url);
+const modelPath = process.env.MIKU_TDA_TEST_MODEL_PATH
+  ?? new URL('../Wallpaper/assets/companion-model/tda/miku.pmx', import.meta.url);
 const companionSource = fs.readFileSync(new URL('../Wallpaper/companion/companion.js', import.meta.url), 'utf8');
 
 function objectLiteral(name, bindings = {}) {
@@ -306,28 +307,32 @@ test('the Santa brim sits on the Tda fringe in both the GLB and fallback hats', 
   }
 });
 
+function tdaHairMeshes(parsed) {
+  const head = new THREE.Vector3(...parsed.bones.find(b => b.name === '頭').position);
+  const points = parsed.vertices.map(v => new THREE.Vector3(...v.position).sub(head));
+  const crown = [];
+  const tails = [];
+  let start = 0;
+  for (const material of parsed.materials) {
+    const end = start + material.faceCount;
+    if (/^hair0[01]$/.test(material.name)) {
+      for (let i = start; i < end; i++) {
+        const ids = parsed.faces[i].indices;
+        const pigtail = ids.some(id => parsed.vertices[id].skinIndices.some((b, j) =>
+          parsed.vertices[id].skinWeights[j] > 0 && /^[左右]髪/.test(parsed.bones[b]?.name)));
+        (pigtail ? tails : crown).push(...ids);
+      }
+    }
+    start = end;
+  }
+  const mesh = faces => new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(points).setIndex(faces),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  return { hair: mesh(crown), pigtails: mesh(tails) };
+}
+
 for (const [name, path] of [['Tda', modelPath], ['V4X', process.env.MIKU_V4X_TEST_MODEL_PATH]]) {
   test(`Santa cuff contacts the ${name} hair around the head`, { skip: !path || !fs.existsSync(path) }, async () => {
-    const { parsed } = loadRig(path);
-    const head = new THREE.Vector3(...parsed.bones.find(b => b.name === '頭').position);
-    const points = parsed.vertices.map(v => new THREE.Vector3(...v.position).sub(head));
-    const faces = [];
-    let start = 0;
-    for (const material of parsed.materials) {
-      const end = start + material.faceCount;
-      if (/^hair0[01]$/.test(material.name)) {
-        for (let i = start; i < end; i++) {
-          const ids = parsed.faces[i].indices;
-          // Pigtails sit outside the cuff and cannot fill a gap at the temples.
-          if (ids.some(id => parsed.vertices[id].skinIndices.some((b, j) =>
-            parsed.vertices[id].skinWeights[j] > 0 && /^[左右]髪/.test(parsed.bones[b]?.name)))) continue;
-          faces.push(...ids);
-        }
-      }
-      start = end;
-    }
-    const hair = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(points).setIndex(faces),
-      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    const { hair } = tdaHairMeshes(loadRig(path).parsed);
     for (const assets of [await readProps(), {}]) {
       const props = createProps(THREE, assets, { userData: { hasTdaHead: true } });
       props.wearHat('santa', new THREE.Bone(), objectLiteral('HAT_PLACEMENT').santa.tda);
@@ -350,6 +355,63 @@ for (const [name, path] of [['Tda', modelPath], ['V4X', process.env.MIKU_V4X_TES
         });
         assert.ok(contact, `${assets.santa ? 'GLB' : 'fallback'} cuff misses hair at ${degrees}°`);
       }
+    }
+  });
+
+  test(`knit and witch hats clear the ${name} pigtails and the party hat rests on hair`, {
+    skip: !path || !fs.existsSync(path)
+  }, async () => {
+    const { hair, pigtails } = tdaHairMeshes(loadRig(path).parsed);
+    const placements = objectLiteral('HAT_PLACEMENT');
+    const down = new THREE.Vector3(0, -1, 0);
+    const up = new THREE.Vector3(0, 1, 0);
+    const ray = new THREE.Raycaster();
+    const from = new THREE.Vector3();
+    const cast = (x, y, z, direction, mesh) => {
+      ray.set(from.set(x, y, z), direction);
+      return ray.intersectObject(mesh)[0]?.point.y;
+    };
+    const pigtailPeaks = [];
+    for (let x = -2.35; x <= 2.35; x += 0.1) {
+      for (let z = -1.6; z <= -0.3; z += 0.1) {
+        const top = cast(x, 5, z, down, pigtails);
+        if (top > 1.7) pigtailPeaks.push([x, z, top]);
+      }
+    }
+    assert.ok(pigtailPeaks.length > 0);
+    for (const assets of [await readProps(), {}]) {
+      const props = createProps(THREE, assets, { userData: { hasTdaHead: true } });
+      const head = new THREE.Bone();
+      const kind = assets.beanie ? 'GLB' : 'fallback';
+      const wear = name => {
+        props.wearHat(name, head, placements[name].tda);
+        const hat = props.hats[name];
+        head.updateMatrixWorld(true);
+        hat.traverse(mesh => {
+          if (!mesh.isMesh) return;
+          mesh.material.side = THREE.DoubleSide;
+          mesh.raycast = THREE.Mesh.prototype.raycast;
+        });
+        return hat;
+      };
+      for (const hatName of ['beanie', 'witch']) {
+        const hat = wear(hatName);
+        for (const [x, z, top] of pigtailPeaks) {
+          const cap = cast(x, 7, z, down, hat);
+          assert.ok(cap === undefined || top - cap < 0.05,
+            `${kind} ${hatName} is crossed by a pigtail at ${x.toFixed(2)}, ${z.toFixed(2)}`);
+        }
+      }
+      const hat = wear('party');
+      const contacts = [];
+      for (let x = -0.4; x <= 0.7; x += 0.1) {
+        for (let z = -0.75; z <= 0.15; z += 0.1) {
+          const base = cast(x, 2, z, up, hat);
+          if (base !== undefined) contacts.push(base - cast(x, 5, z, down, hair));
+        }
+      }
+      assert.ok(Math.min(...contacts) <= 0 && Math.max(...contacts) < 0.19,
+        `${kind} party-hat base must meet the curved crown`);
     }
   });
 }
@@ -491,19 +553,24 @@ test('tilted Santa hat stays below the canopy support envelope', () => {
   }
 });
 
-function placeAnimasaDrink(rig, yaw) {
+function holdProp(rig, yaw, name, assets = {}) {
   rotateBone(rig, '右腕', [-0.03, 0, 0.5]);
   rotateBone(rig, '右ひじ', [-0.04, -0.02, -0.12]);
   rotateBone(rig, '右手首', [-0.03, 0, 0.06]);
   rig.model.rotation.y = yaw;
-  rig.model.geometry = { userData: { MMD: { format: rig.parsed.metadata.format } } };
+  rig.model.geometry = {
+    userData: { MMD: { format: rig.parsed.metadata.format } },
+    attributes: { position: { count: rig.parsed.vertices.length } }
+  };
 
-  const props = createProps(THREE);
+  const props = createProps(THREE, assets, rig.model);
   const bindings = {
     THREE,
     state: rig,
     props,
-    propState: { shown: 'drink', hold: { x: 1 } },
+    propState: { shown: name, hold: { x: 1 } },
+    identityRotation: new THREE.Quaternion(),
+    hatLocalClearancePoints: new WeakMap(),
     sleepState: { lying: false },
     easeBetween: THREE.MathUtils.smoothstep,
     setMorph: () => {},
@@ -513,13 +580,103 @@ function placeAnimasaDrink(rig, yaw) {
   for (const name of ['HOLD_POSES', 'HOLD_GRIPS', 'HOLD_TWIST', 'GRIP_THUMB', 'GRIP_CENTER', 'PROP_FIT', 'FINGER_CURL']) {
     bindings[name] = objectLiteral(name);
   }
-  for (const name of ['fistVectors', 'propVectors']) bindings[name] = objectLiteral(name, { THREE });
+  bindings.THIN_GRIP = objectLiteral('THIN_GRIP');
+  bindings.TDA_GRIPS = objectLiteral('TDA_GRIPS', bindings);
+  for (const name of ['fistVectors', 'propVectors', 'sipVectors', 'umbrellaFitVectors']) bindings[name] = objectLiteral(name, { THREE });
   const sources = [
     'drinkSipAmount', 'applyHoldPose', 'curlFingers', 'gripShape',
-    'gripThumb', 'fistFrame', 'pointAlong', 'placeHandProps'
+    'gripThumb', 'fistFrame', 'pointAlong', 'orientAlong', 'positionInGrip', 'guideSip', 'rotateSipJoint',
+    'wornHatClearancePoints', 'wornHatCanopyLength', 'umbrellaCanopyLength', 'placeHandProps'
   ].map(sourceFor).join('\n');
-  Function(...Object.keys(bindings), `${sources}\napplyHoldPose('drink', 1, 6.8); placeHandProps(6.8);`)(...Object.values(bindings));
-  return props.hand.drink;
+  Function(...Object.keys(bindings), `${sources}
+    applyHoldPose(propState.shown, 1, 6.8);
+    state.model.updateMatrixWorld(true);
+    placeHandProps(6.8);
+  `)(...Object.values(bindings));
+  return props;
+}
+
+for (const [name, path, lips] of [
+  ['Tda', modelPath, [4286, 4462]],
+  ['V4X', process.env.MIKU_V4X_TEST_MODEL_PATH, [130, 307]]
+]) {
+  test(`${name} umbrella shaft passes outside the witch brim`, {
+    skip: !path || !fs.existsSync(path)
+  }, async () => {
+    for (const assets of [await readProps(), {}]) {
+      const rig = loadRig(path);
+      rig.model.userData = { hasTdaHead: true, isTdaV4X: name === 'V4X' };
+      const props = holdProp(rig, 0, 'umbrella', assets);
+      const umbrella = props.hand.umbrella;
+      const head = rig.bones.get('頭');
+      props.wearHat('witch', head, objectLiteral('HAT_PLACEMENT').witch.tda);
+      const hat = props.hats.witch;
+      hat.traverse(child => {
+        if (!child.isMesh) return;
+        child.material.side = THREE.DoubleSide;
+        child.raycast = THREE.Mesh.prototype.raycast;
+      });
+      const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(umbrella.quaternion);
+      const ray = new THREE.Raycaster(umbrella.position, axis, 0, umbrella.userData.canopyHolder.position.y);
+      for (const roll of [-0.12, 0, 0.12]) {
+        head.rotation.set(0.06, -roll, roll);
+        rig.model.updateMatrixWorld(true);
+        assert.equal(ray.intersectObject(hat).length, 0, `shaft crosses brim at roll ${roll}`);
+      }
+    }
+  });
+
+  test(`${name} keeps the straw at the lips and the cup in the grip while turning`, {
+    skip: !path || !fs.existsSync(path)
+  }, async () => {
+    const rig = loadRig(path);
+    const { parsed, model, bones } = rig;
+    model.userData = { hasTdaHead: true, isTdaV4X: name === 'V4X' };
+    const head = bones.get('頭');
+    const bindHead = new THREE.Vector3(...parsed.bones.find(bone => bone.name === '頭').position);
+    const mouth = parsed.morphs.find(m => m.name === 'う');
+    const lipPoints = lips.map(index => {
+      const vertex = parsed.vertices[index];
+      assert.equal(parsed.bones[vertex.skinIndices[0]].name, '頭');
+      const displacement = mouth.elements.find(item => item.index === index).position;
+      return new THREE.Vector3(...vertex.position).sub(bindHead).addScaledVector(new THREE.Vector3(...displacement), 0.5);
+    });
+    model.getVertexPosition = (index, target) =>
+      model.worldToLocal(head.localToWorld(target.copy(lipPoints[lips.indexOf(index)])));
+    const midpoint = lipPoints[0].clone().lerp(lipPoints[1], 0.5);
+    for (const assets of [await readProps(), {}]) {
+      for (const yaw of [-0.65, 0, 0.65]) {
+        for (const [bone, rest] of rig.restPose) bone.quaternion.copy(rest.quaternion);
+        rotateBone(rig, '上半身', [0, yaw * 0.12, -yaw * 0.04]);
+        rotateBone(rig, '頭', [0.02, -yaw * 0.24, yaw * 0.12]);
+        const cup = holdProp(rig, yaw, 'drink', assets).hand.drink;
+        const lip = head.localToWorld(midpoint.clone());
+        // Sample the top ring on the real straw, including the fallback's root scale.
+        const straw = new THREE.Vector3();
+        const point = new THREE.Vector3();
+        let count = 0;
+        cup.updateMatrixWorld(true);
+        cup.traverse(child => {
+          if (!child.isMesh) return;
+          const positions = child.geometry.getAttribute('position');
+          for (let i = 0; i < positions.count; i++) {
+            point.fromBufferAttribute(positions, i).applyMatrix4(child.matrixWorld);
+            if (cup.worldToLocal(point.clone()).y * cup.scale.y < 1.44) continue;
+            straw.add(point);
+            count++;
+          }
+        });
+        assert.ok(count > 0);
+        straw.divideScalar(count);
+        assert.ok(straw.distanceTo(lip) < 0.045, `missed by ${straw.distanceTo(lip)} at ${yaw}`);
+        const { center, axis } = fistFrame(rig);
+        const cupCenter = new THREE.Vector3(0, 0.34, 0).applyQuaternion(cup.quaternion).add(cup.position);
+        const gripDistance = cupCenter.distanceTo(center);
+        assert.ok(gripDistance > 0.29 && gripDistance < 0.40, 'fist stays beside the cup');
+        assert.ok(new THREE.Vector3(0, 1, 0).applyQuaternion(cup.quaternion).dot(axis) > 0.999);
+      }
+    }
+  });
 }
 
 const animasa = process.env.MIKU_ANIMASA_TEST_MODEL_PATH;
@@ -527,7 +684,7 @@ test('Animasa reaches the lip with the straw facing front and while turning', { 
   let firstTip;
   for (const yaw of [0, -0.45, 0.45]) {
     const rig = loadRig(animasa);
-    const cup = placeAnimasaDrink(rig, yaw);
+    const cup = holdProp(rig, yaw, 'drink').hand.drink;
     assert.ok(cup.visible);
     const head = rig.bones.get('頭');
     const straw = cup.children.find(child => child.geometry.parameters.radiusTop === 0.07);
